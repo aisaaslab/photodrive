@@ -30,7 +30,7 @@ export function TryIt() {
   const { driveUrl, setDriveUrl, loading, error, submit } = useDemoCreate();
   return (
     <section id="try-it" aria-labelledby="try-it-title" className="scroll-mt-4">
-      <div className="mx-auto max-w-[1440px] px-4 pb-20 sm:px-8 lg:pb-[120px] xl:px-20">
+      <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-16 sm:px-8 sm:pt-20 lg:pb-[120px] lg:pt-28 xl:px-20">
         <div className="relative isolate overflow-hidden rounded-panel border border-line bg-surface-2/60">
           <div aria-hidden className="absolute -right-24 -top-24 -z-10 size-[420px] rounded-full bg-accent/20 blur-[100px]" />
           <div aria-hidden className="absolute -bottom-32 -left-20 -z-10 size-[320px] rounded-full bg-accent-deep/25 blur-[100px]" />
