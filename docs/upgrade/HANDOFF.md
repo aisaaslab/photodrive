@@ -13,7 +13,7 @@ The owner commissioned an upgrade (payments fixes, security, a new landing page,
 `docs/upgrade/`. The shop is **live**: nothing may change for customers until the owner says so (new payment code is behind the flag
 `BILLING_FULFIL_V2`). Work so far is on branch **`claude/beautiful-archimedes-vsqbhq`**, draft **PR #8**
 (<https://github.com/aisaaslab/photodrive/pull/8>), CI green. Payments, security and the foundation are coded and tested; the
-**new landing page is fully built at `/new-landing`** and is waiting for the owner's review of a Vercel preview. The user-area redesign
+**new landing page is live at `/`** (moved 2026-11-29 on the owner's decision; `/new-landing` redirects to it; see `evidence/S6.md`). The text below that still says it waits at `/new-landing` is history. The user-area redesign
 (S5-12) is **in progress** (foundation and first UX improvements done, see section 4) and the admin back office (S7/S8) follows.
 
 ## 2 · Where we stopped (and the goal of the sprint in progress)

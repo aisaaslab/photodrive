@@ -1,12 +1,12 @@
 /**
- * S6 browser check of the new landing page (/new-landing until S6-14 moves it to /). Production server on :3997 (see README).
+ * S6 browser check of the new landing page (now served at /; /new-landing redirects there). Production server on :3997 (see README).
  * Checks: server-rendered copy, no horizontal overflow at 1440/1024/390 in all six languages, the phone menu (button state, Escape,
  * language choice inside it), working anchors, and that nothing in view is clipped on the right edge. SHOT=<dir> saves screenshots.
  * Run with tsx (it reads the real dictionaries): NODE_PATH=$(npm root -g) npx tsx scripts/verify/browser/landing.cjs
  */
 const { chromium } = require("playwright");
 const BASE = process.env.BASE || "http://localhost:3997";
-const PATH = process.env.LANDING_PATH || "/new-landing";
+const PATH = process.env.LANDING_PATH || "/";
 const LANGS = ["en", "el", "nl", "de", "es", "it"];
 const dict = (l) => require(`../../../lib/i18n/dictionaries/${l}`)[l];
 let failed = 0;

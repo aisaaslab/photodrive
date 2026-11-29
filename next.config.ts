@@ -33,6 +33,11 @@ const nextConfig: NextConfig = {
   // Do not advertise the framework in every response.
   poweredByHeader: false,
 
+  async redirects() {
+    // The new landing page was built at /new-landing and moved to / (S6-14): keep any shared link working.
+    return [{ source: "/new-landing", destination: "/", permanent: true }];
+  },
+
   async headers() {
     const production = process.env.NODE_ENV === "production";
     return [

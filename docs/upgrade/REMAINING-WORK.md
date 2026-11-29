@@ -34,10 +34,11 @@ Owner decisions of 2026-11-27 (new):
 - 2026-11-27: **S10-04 polish** done except the native-speaker review of the strings (a review sheet is ready: `evidence/S10-strings-review.md`): help text, empty states and keyboard / screen-reader pass for the three features, README feature list; see `evidence/S10.md`.
 - 2026-11-27: **Next.js upgraded 16.2.1 → 16.4.6** (security: the audit no longer lists `next`); see `evidence/S3.md`. 
 - 2026-11-27: **dependency advisories**: none high or critical; 8 moderate remain in production (one `uuid` chain inside firebase-admin 13, which had to go back from 14 because of a Vercel 500, see `evidence/S3.md`) and the Firebase CLI's own tree; see `evidence/S3.md`.
+- 2026-11-29: **the new landing page is now the home page** (`/`), `/new-landing` redirects; old landing and its "link stays live" card removed; the tutorial video is kept; see `evidence/S6.md`.
 - Next: nothing left that can be built without the owner. See the sections below (decisions, owner actions, release gates).
 
 ### Before turning on lapse enforcement (`GALLERY_LAPSE_ENFORCE=1`)
-1. S6-14 shipped (old landing and its "link stays live" card gone) or that card reworded.
+1. ~~S6-14 shipped (old landing and its "link stays live" card gone)~~ done 2026-11-29.
 2. Owner (and native speakers) reviewed the Terms and FAQ wording; legal read of the Terms.
 3. `BILLING_FULFIL_V2=1` and `REMINDERS_MODE` on, so customers can renew early and are warned.
 4. Existing customers told about the updated Terms if the owner's policy requires it.
@@ -93,8 +94,7 @@ monitoring + rollback drill, runbook, handover, tag `v2.0.0`).
 
 ## E · Parked by the owner
 
-Landing page: S6-02, S6-03, S6-10, S6-12, S6-14 (review of `/new-landing`, then moving it to `/`).
-Do **not** move the page to `/` until the owner signs off.
+Landing page: **live at `/` since 2026-11-29** (owner decision; S6-14, `evidence/S6.md`). S6-02, S6-03, S6-10, S6-12 (node-by-node Figma comparisons) were never run as separate passes.
 
 ## F · Known small issues
 
