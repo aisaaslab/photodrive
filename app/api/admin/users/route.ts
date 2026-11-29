@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { requireAdmin } from "@/lib/server/auth";
+import { route } from "@/lib/server/http";
 import { writeAudit } from "@/lib/server/audit";
 import { assignPlanToUser, getPlanById } from "@/lib/plans";
 import { usersCol } from "@/lib/server/repos/collections";
@@ -10,7 +11,7 @@ import { USER_FILTERS, decodeCursor, listUsersPage, type UserFilter } from "@/li
  * Admin-only: one page of users (S7-05). `?q=` searches e-mails by prefix, `?filter=` is all | active | expiring | lapsed | comped,
  * `?cursor=` continues a previous page, `?limit=` is 1 to 50 (default 25). Nothing here reads a whole collection.
  */
-export async function GET(req: NextRequest) {
+export const GET = route("admin.users.list", async (req: NextRequest) => {
   const admin = await requireAdmin(req);
   if (!admin.ok) return admin.response;
 
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
 
   const page = await listUsersPage({ q, filter, cursor: params.get("cursor"), limit: Number.isFinite(limit) ? limit : 25 });
   return NextResponse.json(page);
-}
+});
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

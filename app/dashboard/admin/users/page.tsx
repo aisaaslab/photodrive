@@ -60,7 +60,7 @@ function UsersScreen() {
     if (q) params.set("q", q);
     if (after) params.set("cursor", after);
     const res = await fetch(`/api/admin/users?${params}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
-    if (!res.ok) throw new Error(String(res.status));
+    if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body?.code === "index_missing" ? body.error : String(res.status)); }
     return (await res.json()) as Page;
   }, [user, filter, q]);
 
@@ -71,7 +71,7 @@ function UsersScreen() {
       const page = await fetchPage(null);
       if (!page || mine !== seq.current) return;
       setRows(page.users); setCursor(page.nextCursor); setTotal(page.total); setNeedsBackfill(page.needsBackfill);
-    } catch { if (mine === seq.current) setError("Could not load users. Please try again."); } finally { if (mine === seq.current) setLoading(false); }
+    } catch (e) { if (mine === seq.current) setError(e instanceof Error && /index/i.test(e.message) ? e.message : "Could not load users. Please try again."); } finally { if (mine === seq.current) setLoading(false); }
   }, [fetchPage]);
   useEffect(() => { void reload(); }, [reload]);
 

@@ -51,12 +51,22 @@ export async function parseJson<S extends z.ZodType>(
  *
  *   export const GET = route("user.subscription", async (req) => { ... });
  */
+/** Firestore refuses a query whose composite index has not been created in this project (gRPC code 9, "The query requires an index"). */
+export function isMissingIndexError(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  return !!e && (e.code === 9 || e.code === "failed-precondition" || /requires an index|FAILED_PRECONDITION/i.test(String(e.message ?? ""))) && /index/i.test(String(e.message ?? ""));
+}
+
+export const MISSING_INDEX_MESSAGE = "A database index is missing in this Firebase project. Deploy firestore.indexes.json (firebase deploy --only firestore:indexes) and wait until the indexes show as enabled.";
+
 export function route<R extends Request, A extends unknown[]>(scope: string, handler: (req: R, ...rest: A) => Promise<Response>) {
   return async (req: R, ...rest: A): Promise<Response> => {
     try {
       return await handler(req, ...rest);
     } catch (err) {
       requestLogger(req, scope).error("unhandled error", { err });
+      // A missing index is a deployment step, not a bug: say so (503), so the screen can tell the administrator what to do.
+      if (isMissingIndexError(err)) return NextResponse.json({ error: MISSING_INDEX_MESSAGE, code: "index_missing" }, { status: 503 });
       return NextResponse.json({ error: "Internal error" }, { status: 500 });
     }
   };

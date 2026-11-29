@@ -121,7 +121,7 @@ export default function AdminOverviewPage() {
   const [computedAt, setComputedAt] = useState<number | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | string>(false);
   const [now, setNow] = useState(() => Date.now());
   const attention = useAttention();
 
@@ -131,7 +131,7 @@ export default function AdminOverviewPage() {
     try {
       const token = await user.getIdToken();
       const res = await fetch(`/api/admin/stats${refresh ? "?refresh=1" : ""}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body?.code === "index_missing" ? body.error : String(res.status)); }
       const data = await res.json();
       setStats(data.stats);
       setExpiringSoon(data.expiringSoon ?? []);
@@ -139,7 +139,7 @@ export default function AdminOverviewPage() {
       setComputedAt(typeof data.computedAt === "number" ? data.computedAt : null);
       setWarnings(Array.isArray(data.warnings) ? data.warnings : []);
       setNow(Date.now());
-    } catch { setFailed(true); }
+    } catch (e) { setFailed(e instanceof Error && /index/i.test(e.message) ? e.message : true); }
   }, [user]);
 
   useEffect(() => { void load(false); }, [load]);
@@ -154,7 +154,7 @@ export default function AdminOverviewPage() {
   if (!stats && failed) {
     return (
       <div className="py-24 text-center">
-        <p className="text-fg-muted mb-4">The overview could not be loaded.</p>
+        <p className="text-fg-muted mb-4">{typeof failed === "string" ? failed : "The overview could not be loaded."}</p>
         <Button variant="outline" size="sm" onClick={() => load(false)}>Try again</Button>
       </div>
     );
