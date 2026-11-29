@@ -10,6 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useSlideshow(activeIndex: number, count: number, onNext: () => void) {
   const [playing, setPlaying] = useState(false);
   const slideRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The latest onNext, read when the timer fires: the parent passes a new function on every render, and listing it as a dependency
+  // restarted the 4 s timer on every re-render (an image finishing loading is one), so a busy page could keep it from ever firing.
+  const nextRef = useRef(onNext);
+  useEffect(() => { nextRef.current = onNext; });
 
   useEffect(() => {
     if (!playing) {
@@ -22,12 +26,12 @@ export function useSlideshow(activeIndex: number, count: number, onNext: () => v
       return;
     }
     slideRef.current = setInterval(() => {
-      onNext();
+      nextRef.current();
     }, 4000);
     return () => {
       if (slideRef.current) clearInterval(slideRef.current);
     };
-  }, [playing, activeIndex, count, onNext]);
+  }, [playing, activeIndex, count]);
 
   const toggle = useCallback(() => setPlaying((v) => !v), []);
   return { playing, toggle };

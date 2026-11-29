@@ -5,6 +5,7 @@ import { listAllPlans } from "@/lib/plans";
 import { galleriesCol, paymentsCol, systemStateDoc, usersCol } from "./collections";
 import { toMs } from "@/lib/server/migrations/restore-created-at";
 import { fromMinorUnits } from "@/lib/shared/money";
+import { createLogger } from "@/lib/server/log";
 
 /**
  * The numbers on the admin overview (S7-04, SEC-5). The old endpoint read every user, gallery and payment on every page view and
@@ -42,6 +43,8 @@ export type Overview = {
   };
   expiringSoon: (OverviewPerson & { expiresAt: number; daysLeft: number; planName: string | null })[];
   recentUsers: (OverviewPerson & { createdAt: number | null; subscriptionActive: boolean })[];
+  /** Parts of the overview that could not be read (the rest is still shown). The real error is in the server log. */
+  warnings?: string[];
 };
 
 const countOf = async (q: { count(): { get(): Promise<{ data(): { count: number } }> } }) => (await q.count().get()).data().count;
@@ -61,25 +64,45 @@ async function people(uids: string[]): Promise<Map<string, OverviewPerson>> {
   return out;
 }
 
+/** Sum of `amountTotal` for one currency. The database's own `sum()` is used; if it cannot run (for example a missing index in
+ * production, which the emulator does not enforce) the amounts are added up from a read of that currency's payments instead. */
+async function sumCurrency(payments: Query, currency: string): Promise<number> {
+  const q = payments.where("currency", "==", currency);
+  try {
+    const sum = await q.aggregate({ total: AggregateField.sum("amountTotal") }).get();
+    return Math.round(Number(sum.data().total ?? 0));
+  } catch {
+    const snap = await q.select("amountTotal").get();
+    return snap.docs.reduce((t, d) => t + (typeof d.get("amountTotal") === "number" ? (d.get("amountTotal") as number) : 0), 0);
+  }
+}
+
 export async function computeOverview(db: Firestore = getAdminDb(), now = Date.now()): Promise<Overview> {
   const users = usersCol(db);
   const galleries = galleriesCol(db);
   const payments = paymentsCol(db);
+  const log = createLogger({ scope: "admin.stats" });
+  const warnings: string[] = [];
+  /** One failing part must not take the whole overview down: it is logged (with the database's own message, which names a missing
+   * index and gives the link to create it) and reported as a warning, and the rest of the numbers are still shown. */
+  const safe = async <T,>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+    try { return await fn(); } catch (err) { log.error(`overview part failed: ${label}`, { err }); warnings.push(label); return fallback; }
+  };
 
   const [totalUsers, newUsers7d, newUsers30d, totalGalleries, newGalleries30d, freeCodeSignups, paidCount, plans] = await Promise.all([
-    countOf(users),
-    countSince(users, "createdAt", now - 7 * DAY),
-    countSince(users, "createdAt", now - 30 * DAY),
-    countOf(galleries),
-    countSince(galleries, "createdAt", now - 30 * DAY, ["number"]),
-    countOf(payments.where("amountTotal", "==", 0)), // $0 checkouts are free-code sign-ups, not payments
-    countOf(payments.where("amountTotal", ">", 0)),
-    listAllPlans(),
+    safe("user count", () => countOf(users), 0),
+    safe("new users (7 days)", () => countSince(users, "createdAt", now - 7 * DAY), 0),
+    safe("new users (30 days)", () => countSince(users, "createdAt", now - 30 * DAY), 0),
+    safe("gallery count", () => countOf(galleries), 0),
+    safe("new galleries (30 days)", () => countSince(galleries, "createdAt", now - 30 * DAY, ["number"]), 0),
+    safe("free-code sign-ups", () => countOf(payments.where("amountTotal", "==", 0)), 0), // $0 checkouts are free-code sign-ups, not payments
+    safe("payment count", () => countOf(payments.where("amountTotal", ">", 0)), 0),
+    safe("plans", () => listAllPlans(), [] as Awaited<ReturnType<typeof listAllPlans>>),
   ]);
 
   // Users whose access has not run out, three or four fields each. Same rule as before: status "active" and not expired.
-  const candidates = await users.where("subscriptionExpiresAt", ">", now).select("subscriptionStatus", "planInterval", "compGranted", "planName", "name", "subscriptionExpiresAt").get();
-  const active = candidates.docs.filter((d) => d.get("subscriptionStatus") === "active");
+  const candidates = await safe("subscriptions", () => users.where("subscriptionExpiresAt", ">", now).select("subscriptionStatus", "planInterval", "compGranted", "planName", "name", "subscriptionExpiresAt").get(), null);
+  const active = (candidates?.docs ?? []).filter((d) => d.get("subscriptionStatus") === "active");
   let monthly = 0, yearly = 0, comp = 0;
   for (const d of active) {
     if (d.get("compGranted") === true) comp += 1;
@@ -89,28 +112,28 @@ export async function computeOverview(db: Firestore = getAdminDb(), now = Date.n
   }
   const expiring = active
     .map((d) => ({ id: d.id, at: d.get("subscriptionExpiresAt") as number, planName: (d.get("planName") as string | undefined) ?? null, name: (d.get("name") as string | undefined) ?? "" }))
-    .filter((x) => x.at < LIFETIME && x.at - now <= 30 * DAY)
+    .filter((x) => typeof x.at === "number" && x.at < LIFETIME && x.at - now <= 30 * DAY)
     .sort((a, b) => a.at - b.at);
   const expiringTop = expiring.slice(0, 10);
 
   // Revenue per currency (PAY-6): the database sums each currency; the currencies come from the plans and the latest payments.
-  const recentPayments = await payments.orderBy("activatedAt", "desc").limit(200).select("currency").get();
+  const recentPayments = await safe("payments", () => payments.orderBy("activatedAt", "desc").limit(200).select("currency").get(), null);
   const currencies = new Set<string>(["usd"]);
   for (const p of plans) if (p.currency) currencies.add(p.currency.toLowerCase());
-  for (const d of recentPayments.docs) { const c = d.get("currency"); if (typeof c === "string" && c) currencies.add(c.toLowerCase()); }
+  for (const d of recentPayments?.docs ?? []) { const c = d.get("currency"); if (typeof c === "string" && c) currencies.add(c.toLowerCase()); }
   const revenueByCurrency: Record<string, number> = {};
   const revenueMinor: Record<string, number> = {};
   for (const currency of currencies) {
-    const sum = await payments.where("currency", "==", currency).aggregate({ total: AggregateField.sum("amountTotal") }).get();
-    const total = Math.round(Number(sum.data().total ?? 0));
+    const total = await safe(`revenue (${currency})`, () => sumCurrency(payments, currency), 0);
     if (total > 0) {
       revenueMinor[currency] = total;
       revenueByCurrency[currency] = fromMinorUnits(total, currency); // by the currency's own minor unit: ¥4,800 is 4800, not 48 (PAY-6)
     }
   }
 
-  const recent = await users.orderBy("createdAt", "desc").limit(5).select("name", "createdAt", "subscriptionStatus", "subscriptionExpiresAt").get();
-  const who = await people([...expiringTop.map((x) => x.id), ...recent.docs.map((d) => d.id)]);
+  const recent = await safe("recent sign-ups", () => users.orderBy("createdAt", "desc").limit(5).select("name", "createdAt", "subscriptionStatus", "subscriptionExpiresAt").get(), null);
+  const recentDocs = recent?.docs ?? [];
+  const who = await safe("account names", () => people([...new Set([...expiringTop.map((x) => x.id), ...recentDocs.map((d) => d.id)])]), new Map<string, OverviewPerson>());
   const person = (uid: string, fallbackName = ""): OverviewPerson => {
     const found = who.get(uid);
     return found ? { ...found, displayName: fallbackName || found.displayName } : { uid, email: "", displayName: fallbackName, photoURL: null };
@@ -124,11 +147,12 @@ export async function computeOverview(db: Firestore = getAdminDb(), now = Date.n
       expiringSoonCount: expiring.length, planCount: plans.length, publicPlanCount: plans.filter((p) => p.active && p.isPublic).length,
     },
     expiringSoon: expiringTop.map((x) => ({ ...person(x.id, x.name), expiresAt: x.at, daysLeft: Math.max(0, Math.ceil((x.at - now) / DAY)), planName: x.planName })),
-    recentUsers: recent.docs.map((d) => ({
+    recentUsers: recentDocs.map((d) => ({
       ...person(d.id, (d.get("name") as string | undefined) ?? ""),
       createdAt: toMs(d.get("createdAt")),
       subscriptionActive: d.get("subscriptionStatus") === "active" && ((d.get("subscriptionExpiresAt") as number | undefined) ?? 0) > now,
     })),
+    ...(warnings.length ? { warnings } : {}),
   };
 }
 
@@ -137,7 +161,9 @@ const overviewDoc = (db: Firestore) => systemStateDoc("stats-overview", db);
 /** Compute now and store it, replacing the stored document. */
 export async function recomputeOverview(db: Firestore = getAdminDb(), now = Date.now()): Promise<Overview> {
   const overview = await computeOverview(db, now);
-  await overviewDoc(db).set(overview);
+  // Storing the result is only a cache: if it cannot be written (or holds a value Firestore refuses, such as `undefined`) the numbers
+  // are still returned, and the problem is logged.
+  try { await overviewDoc(db).set(JSON.parse(JSON.stringify(overview))); } catch (err) { createLogger({ scope: "admin.stats" }).error("could not store the overview", { err }); }
   return overview;
 }
 

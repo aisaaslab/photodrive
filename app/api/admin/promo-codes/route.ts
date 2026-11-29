@@ -19,13 +19,16 @@ export const GET = route("admin.promo.list", async (req: NextRequest) => {
   const db = getAdminDb();
   const [rulesSnap, freeSnap] = await Promise.all([
     promoCodesCol(db).get(),
-    paymentsCol(db).where("amountTotal", "==", 0).select("promoCode").get(),
+    paymentsCol(db).where("amountTotal", "==", 0).select("promoCode", "recoveryTried").get(),
   ]);
 
   const redemptions = new Map<string, number>();
+  let unrecorded = 0; // free sign-ups with no code on record (made before codes were recorded, or Stripe could not be asked)
+  let recoverable = 0; // …of which nobody has asked Stripe about yet
   for (const doc of freeSnap.docs) {
     const code = normalizeCode(doc.get("promoCode"));
     if (code) redemptions.set(code, (redemptions.get(code) ?? 0) + 1);
+    else { unrecorded += 1; if (doc.get("recoveryTried") !== true) recoverable += 1; }
   }
 
   const rules = rulesSnap.docs
@@ -48,7 +51,7 @@ export const GET = route("admin.promo.list", async (req: NextRequest) => {
     .map(([code, count]) => ({ code, redemptions: count }))
     .sort((a, b) => b.redemptions - a.redemptions);
 
-  return NextResponse.json({ rules, unmanaged });
+  return NextResponse.json({ rules, unmanaged, unrecorded, recoverable });
 });
 
 /** POST: create a rule — { code, accessDays, note? }. */

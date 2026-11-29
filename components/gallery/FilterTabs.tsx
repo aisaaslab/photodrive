@@ -44,6 +44,7 @@ export function FilterTabs({
       <button
         onClick={() => setFilter("favorites")}
         aria-pressed={filter === "favorites"}
+        aria-label={g.filterFavorites /* the text label is hidden on very narrow screens */}
         className={`flex items-center gap-1.5 px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
           filter === "favorites" ? "bg-accent-deep text-fg shadow-sm" : "text-fg-muted hover:text-fg-soft"
         }`}

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Auth } from "firebase-admin/auth";
 import type { Firestore } from "firebase-admin/firestore";
 import { usersCol } from "@/lib/server/repos/collections";
 
@@ -36,4 +37,25 @@ export async function applyEmailLower(db: Firestore, changes: EmailLowerChange[]
     written += Math.min(400, changes.length - i);
   }
   return written;
+}
+
+/**
+ * For profiles that carry no e-mail of their own: ask Firebase Auth for the account's address (never changes Auth or the profile's `email`;
+ * only the search field is filled). Accounts Auth does not know, or that have no address, are returned as `stillMissing`.
+ */
+export async function emailLowerFromAuth(auth: Auth, uids: string[], existing: Map<string, string | null> = new Map()): Promise<{ changes: EmailLowerChange[]; alreadyCorrect: number; stillMissing: string[] }> {
+  const changes: EmailLowerChange[] = [];
+  const found = new Set<string>();
+  let alreadyCorrect = 0;
+  for (let i = 0; i < uids.length; i += 100) {
+    const res = await auth.getUsers(uids.slice(i, i + 100).map((uid) => ({ uid })));
+    for (const u of res.users) {
+      if (!u.email || !u.email.trim()) continue;
+      found.add(u.uid);
+      const to = normaliseEmail(u.email);
+      if (existing.get(u.uid) === to) alreadyCorrect++; // filled in by an earlier run
+      else changes.push({ uid: u.uid, email: u.email, from: existing.get(u.uid) ?? null, to });
+    }
+  }
+  return { changes, alreadyCorrect, stillMissing: uids.filter((u) => !found.has(u)) };
 }

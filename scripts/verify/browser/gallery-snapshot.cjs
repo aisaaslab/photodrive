@@ -25,7 +25,7 @@ const BASE = "http://localhost:3997";
   const bar = () => page.evaluate(() => ({
     tabs: [...document.querySelectorAll("[data-ui=filter-tabs] button")].map((b) => b.textContent.replace(/\s+/g, " ").trim() + (b.getAttribute("aria-pressed") === "true" ? " [on]" : "")),
     count: (document.querySelector("p.hidden.md\\:block")?.textContent ?? "").trim(),
-    loadMore: [...document.querySelectorAll("button")].find((b) => /\(\d+\)$/.test(b.textContent.trim()) && /Show more/i.test(b.textContent))?.textContent.trim() ?? null,
+    loadMore: [...document.querySelectorAll("button")].find((b) => /\(\d+\)$/.test(b.textContent.trim()) && /Load more/i.test(b.textContent))?.textContent.trim() ?? null,
     sendSelection: [...document.querySelectorAll("[data-ui=send-selection-bar] button")].map((b) => b.textContent.replace(/\s+/g, " ").trim()),
     hasSearch: !!document.querySelector("input[type=text]"),
     sortOptions: [...document.querySelectorAll("select option")].map((o) => o.textContent.trim()),
@@ -52,7 +52,7 @@ const BASE = "http://localhost:3997";
   await page.waitForTimeout(500);
   step("1 initial", { tiles: await tiles(), bar: await bar() });
 
-  await page.click("text=/Show more/");
+  await page.click("text=/Load more/");
   await page.waitForTimeout(300);
   step("2 after load more", { tiles: await tiles(), bar: await bar() });
 

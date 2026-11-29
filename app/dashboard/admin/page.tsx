@@ -119,8 +119,9 @@ export default function AdminOverviewPage() {
   const [expiringSoon, setExpiringSoon] = useState<ExpiringUser[]>([]);
   const [recentUsers, setRecentUsers] = useState<RecentUser[]>([]);
   const [computedAt, setComputedAt] = useState<number | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | string>(false);
   const [now, setNow] = useState(() => Date.now());
   const attention = useAttention();
 
@@ -130,14 +131,15 @@ export default function AdminOverviewPage() {
     try {
       const token = await user.getIdToken();
       const res = await fetch(`/api/admin/stats${refresh ? "?refresh=1" : ""}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body?.code === "index_missing" ? body.error : String(res.status)); }
       const data = await res.json();
       setStats(data.stats);
       setExpiringSoon(data.expiringSoon ?? []);
       setRecentUsers(data.recentUsers ?? []);
       setComputedAt(typeof data.computedAt === "number" ? data.computedAt : null);
+      setWarnings(Array.isArray(data.warnings) ? data.warnings : []);
       setNow(Date.now());
-    } catch { setFailed(true); }
+    } catch (e) { setFailed(e instanceof Error && /index/i.test(e.message) ? e.message : true); }
   }, [user]);
 
   useEffect(() => { void load(false); }, [load]);
@@ -152,7 +154,7 @@ export default function AdminOverviewPage() {
   if (!stats && failed) {
     return (
       <div className="py-24 text-center">
-        <p className="text-fg-muted mb-4">The overview could not be loaded.</p>
+        <p className="text-fg-muted mb-4">{typeof failed === "string" ? failed : "The overview could not be loaded."}</p>
         <Button variant="outline" size="sm" onClick={() => load(false)}>Try again</Button>
       </div>
     );
@@ -181,6 +183,12 @@ export default function AdminOverviewPage() {
         </div>
         <Button variant="outline" size="sm" loading={refreshing} onClick={refresh}>Refresh numbers</Button>
       </div>
+
+      {warnings.length > 0 && (
+        <p role="status" data-ui="overview-warnings" className="mb-6 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-sm text-amber-200">
+          Some numbers could not be read ({warnings.join(", ")}) and show as 0 until they can. The server log has the exact reason; a missing database index is the usual cause: deploy <code className="font-mono text-xs">firestore.indexes.json</code>.
+        </p>
+      )}
 
       {/* Needs attention: live, not part of the stored numbers */}
       {attention && (

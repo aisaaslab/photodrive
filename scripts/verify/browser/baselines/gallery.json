@@ -1,16 +1,16 @@
 {
  "1 initial": {
   "tiles": {
-   "photos": 117,
-   "videos": 3,
+   "photos": 20,
+   "videos": 0,
    "first": [
     "IMG_001.jpg",
     "IMG_002.jpg",
     "IMG_003.jpg"
    ],
    "last": [
-    "CLIP_080.mp4",
-    "CLIP_120.mp4"
+    "IMG_019.jpg",
+    "IMG_020.jpg"
    ]
   },
   "bar": {
@@ -21,7 +21,7 @@
     "Favorites"
    ],
    "count": "132 photos · 3 videos",
-   "loadMore": "Show more (15)",
+   "loadMore": "Load more (40)",
    "sendSelection": [],
    "hasSearch": true,
    "sortOptions": [
@@ -36,16 +36,16 @@
  },
  "2 after load more": {
   "tiles": {
-   "photos": 132,
-   "videos": 3,
+   "photos": 59,
+   "videos": 1,
    "first": [
     "IMG_001.jpg",
     "IMG_002.jpg",
     "IMG_003.jpg"
    ],
    "last": [
-    "CLIP_080.mp4",
-    "CLIP_120.mp4"
+    "IMG_060.jpg",
+    "CLIP_040.mp4"
    ]
   },
   "bar": {
@@ -56,7 +56,7 @@
     "Favorites"
    ],
    "count": "132 photos · 3 videos",
-   "loadMore": null,
+   "loadMore": "Load more (40)",
    "sendSelection": [],
    "hasSearch": true,
    "sortOptions": [
@@ -95,7 +95,7 @@
   "empty": "No photos match your search"
  },
  "5 sort Z-A": {
-  "photos": 120,
+  "photos": 20,
   "videos": 0,
   "first": [
    "SUB_5.jpg",
@@ -103,12 +103,12 @@
    "SUB_3.jpg"
   ],
   "last": [
-   "IMG_014.jpg",
-   "IMG_013.jpg"
+   "IMG_116.jpg",
+   "IMG_115.jpg"
   ]
  },
  "6 sort A-Z": {
-  "photos": 117,
+  "photos": 17,
   "videos": 3,
   "first": [
    "IMG_001.jpg",
@@ -158,7 +158,7 @@
    ]
   }
  },
- "9 folder reset": "132/3",
+ "9 folder reset": "59/1",
  "10 videos tab": {
   "photos": 0,
   "videos": 3,
@@ -173,7 +173,7 @@
   ]
  },
  "11 photos tab": {
-  "photos": 120,
+  "photos": 20,
   "videos": 0,
   "first": [
    "IMG_001.jpg",
@@ -181,8 +181,8 @@
    "IMG_003.jpg"
   ],
   "last": [
-   "IMG_122.jpg",
-   "IMG_123.jpg"
+   "IMG_019.jpg",
+   "IMG_020.jpg"
   ]
  },
  "12 select mode on": [
@@ -225,7 +225,7 @@
     "Favorites1"
    ],
    "count": "132 photos · 3 videos",
-   "loadMore": null,
+   "loadMore": "Load more (40)",
    "sendSelection": [
     "1Send selection"
    ],
@@ -261,7 +261,7 @@
    "Favorites1"
   ],
   "count": "132 photos · 3 videos",
-  "loadMore": "Show more (15)",
+  "loadMore": "Load more (40)",
   "sendSelection": [
    "1Send selection"
   ],

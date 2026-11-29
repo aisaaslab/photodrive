@@ -580,7 +580,7 @@ export const en = {
     viewerLabel: "Photo viewer",
     website: "Website",
     poweredBy: "Powered by",
-    loadMore: "Show more",
+    loadMore: "Load more",
     zoom: "Zoom",
     sendSelectionShort: "Send selection",
     sendTitle: "Send your selection",
@@ -676,7 +676,7 @@ export const en = {
     hero: {
       badgeDrive: "Google Drive",
       badgeGallery: "Gallery in 60 seconds",
-      lead: "Google Drive wasn’t built to impress clients. PhotoDrive was. Turn your folder of photos & videos into a stunning client gallery in under 60 seconds.",
+      lead: "Google Drive wasn’t built to impress clients, PhotoDrive was. Turn your folder of photos & videos into a stunning client gallery in under 60 seconds.",
       ctaPrimary: "Create your gallery",
       ctaDemo: "View live demo",
     },

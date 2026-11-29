@@ -177,3 +177,47 @@ describe("refreshing the overview on demand", () => {
     expect(Date.now() - forced.computedAt).toBeLessThan(10_000);
   });
 });
+
+describe("one failing part does not take the overview down (production 500)", () => {
+  beforeEach(() => { vi.restoreAllMocks(); });
+  it("a failure while reading account names is reported as a warning and everything else is still computed", async () => {
+    await seed();
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    vi.spyOn(testAuth(), "getUsers").mockRejectedValue(new Error("auth unavailable"));
+    const o = await computeOverview(testDb(), NOW);
+    expect(o.warnings).toEqual(["account names"]);
+    expect(o.stats.totalUsers).toBe(6);
+    expect(o.stats.revenueByCurrency).toEqual({ usd: 44, eur: 10 });
+    expect(o.expiringSoon.length).toBeGreaterThan(0); // listed without e-mail addresses
+    expect(o.expiringSoon[0].email).toBe("");
+  });
+
+  it("the endpoint answers 200 with the warnings instead of a 500", async () => {
+    await seed();
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    vi.stubEnv("ADMIN_UID", "boss");
+    vi.spyOn(testAuth(), "verifyIdToken").mockImplementation((async () => ({ uid: "boss" })) as never);
+    vi.spyOn(testAuth(), "getUsers").mockRejectedValue(new Error("auth unavailable"));
+    const res = await statsRoute(new NextRequest("http://localhost/api/admin/stats", { headers: { authorization: "Bearer t" } }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.warnings).toEqual(["account names"]);
+    expect(body.stats.totalUsers).toBe(6);
+  });
+
+  it("revenue falls back to adding up the payments when the database's own sum cannot run", async () => {
+    await seed();
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    const { Query } = await import("firebase-admin/firestore");
+    const real = Query.prototype.aggregate;
+    vi.spyOn(Query.prototype, "aggregate").mockImplementation(function (this: unknown, spec: Record<string, unknown>) {
+      // refuse only the sum (a missing composite index in production), leave count() working
+      if (Object.values(spec).some((v) => (v as { aggregateType?: string })?.aggregateType === "sum")) throw new Error("9 FAILED_PRECONDITION: The query requires an index");
+      return (real as (this: unknown, s: unknown) => unknown).call(this, spec);
+    } as never);
+    const o = await computeOverview(testDb(), NOW);
+    expect(o.stats.revenueByCurrency).toEqual({ usd: 44, eur: 10 });
+    expect(o.stats.revenueMinor).toEqual({ usd: 4400, eur: 1000 });
+    expect(o.warnings).toBeUndefined(); // handled quietly: the number is right
+  });
+});

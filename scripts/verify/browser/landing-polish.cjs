@@ -30,6 +30,10 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} $
 
   await page.goto(`${BASE}/`, { waitUntil: "load" });
   await page.waitForTimeout(1200);
+  // ---- order and images
+  check("Try it comes right after the hero (visitors see it early)", await page.evaluate(() => { const hero = document.getElementById("top"); const t = document.getElementById("try-it"); return hero.nextElementSibling === t; }));
+  check("the hero shows the sunset couple; the closing section the other photo", (await page.locator("#top img").first().getAttribute("src")).includes("gallery-6") && (await page.locator("section[aria-labelledby=cta-title] img").first().getAttribute("src")).includes("hero"), `${await page.locator("#top img").first().getAttribute("src")} | ${await page.locator("section[aria-labelledby=cta-title] img").first().getAttribute("src")}`);
+  check("the hero's line reads “…impress clients, PhotoDrive was.”", /impress clients, PhotoDrive was\./.test(await page.locator("#top p").filter({ hasText: "impress clients" }).first().innerText()));
   // ---- header
   check("the header is fixed to the window", (await page.locator("header").first().evaluate((e) => getComputedStyle(e).position)) === "fixed");
   check("at the top the bar is see-through", (await nav.getAttribute("data-scrolled")) === "false");

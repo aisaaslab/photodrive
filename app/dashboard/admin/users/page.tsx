@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 import { CreateUserModal, CreatedUserPanel, type CreatedUser } from "@/components/admin/CreateUserModal";
 import { UserDrawer, type PlanLite } from "@/components/admin/UserDrawer";
 import { Avatar, StateBadge, accessState, flagLabel, formatDate } from "@/components/admin/admin-format";
@@ -28,6 +29,8 @@ export default function AdminUsersPage() {
 
 function UsersScreen() {
   const { user } = useAuth();
+  const toast = useToast();
+  const [backfilling, setBackfilling] = useState(false);
   const initialQuery = useSearchParams().get("q") ?? "";
   const [rows, setRows] = useState<AdminUserRow[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -57,7 +60,7 @@ function UsersScreen() {
     if (q) params.set("q", q);
     if (after) params.set("cursor", after);
     const res = await fetch(`/api/admin/users?${params}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
-    if (!res.ok) throw new Error(String(res.status));
+    if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body?.code === "index_missing" ? body.error : String(res.status)); }
     return (await res.json()) as Page;
   }, [user, filter, q]);
 
@@ -68,7 +71,7 @@ function UsersScreen() {
       const page = await fetchPage(null);
       if (!page || mine !== seq.current) return;
       setRows(page.users); setCursor(page.nextCursor); setTotal(page.total); setNeedsBackfill(page.needsBackfill);
-    } catch { if (mine === seq.current) setError("Could not load users. Please try again."); } finally { if (mine === seq.current) setLoading(false); }
+    } catch (e) { if (mine === seq.current) setError(e instanceof Error && /index/i.test(e.message) ? e.message : "Could not load users. Please try again."); } finally { if (mine === seq.current) setLoading(false); }
   }, [fetchPage]);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -89,6 +92,19 @@ function UsersScreen() {
     } catch { setError("Could not load more. Please try again."); } finally { setLoadingMore(false); }
   };
 
+  async function backfill() {
+    if (!user || backfilling) return;
+    setBackfilling(true);
+    try {
+      const res = await fetch("/api/admin/users/backfill-email", { method: "POST", headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
+      if (!res.ok) throw new Error(String(res.status));
+      const r = (await res.json()) as { updated: number; stillMissing: number };
+      toast(r.updated === 0 ? "Nothing needed filling in." : `${r.updated} account${r.updated === 1 ? "" : "s"} added to the list.${r.stillMissing ? ` ${r.stillMissing} have no e-mail address at all.` : ""}`, "success");
+      await reload();
+    } catch { toast("Could not fill in the e-mail index. Please try again.", "error"); }
+    setBackfilling(false);
+  }
+
   const onChanged = useCallback((row: AdminUserRow) => setRows((prev) => prev.map((r) => (r.uid === row.uid ? row : r))), []);
   const onDeleted = (uid: string) => { setRows((prev) => prev.filter((r) => r.uid !== uid)); setTotal((t) => (t === null ? t : Math.max(0, t - 1))); setOpen(null); };
 
@@ -106,7 +122,8 @@ function UsersScreen() {
 
       {needsBackfill > 0 && (
         <p role="status" className="mb-4 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-sm text-amber-200">
-          {needsBackfill.toLocaleString("en-US")} {needsBackfill === 1 ? "account is" : "accounts are"} missing from this list and from search until their e-mail index is filled in. Run <code className="font-mono text-xs">scripts/migrations/backfill-email-lower.ts</code> (a dry run first).
+          {needsBackfill.toLocaleString("en-US")} {needsBackfill === 1 ? "account is" : "accounts are"} missing from this list and from search until their e-mail index is filled in. This adds one search field to each account and changes nothing else.{" "}
+          <button type="button" onClick={backfill} disabled={backfilling} data-ui="backfill-email" className="font-semibold underline underline-offset-2 hover:text-white disabled:opacity-60">{backfilling ? "Filling in…" : "Fill it in now"}</button>
         </p>
       )}
 
