@@ -22,7 +22,7 @@ import { getPublicPlans } from "@/lib/server/public-plans";
 export default async function LandingPage() {
   const [{ dictionary: t }, plans] = await Promise.all([getLanguage(), getPublicPlans()]);
   return (
-    <div className="relative bg-canvas font-display text-fg">
+    <div className="relative bg-canvas font-display text-fg [&_section[id]]:scroll-mt-28">
       <JsonLd t={t} plans={plans} faq={landingFaq(t).map(({ question, answer }) => ({ question, answer }))} />
       <NavBar />
       <main>
