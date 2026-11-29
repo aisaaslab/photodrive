@@ -8,8 +8,8 @@ import { translations } from "./helpers-dictionaries";
  * after a plan ends, may then show an "unavailable" page, and nothing is deleted. Nothing public may promise that a gallery never
  * goes offline, or that access is one annual payment (there are monthly plans too).
  *
- * Not covered here: the old landing page's `components/TrustSection.tsx` (hard-coded English, "The link stays live… doesn't expire on
- * its own"). It is removed with the old landing in S6-14, which must ship before GALLERY_LAPSE_ENFORCE is switched on.
+ * The old landing page's hard-coded "The link stays live… doesn't expire on its own" card (`components/TrustSection.tsx`) was removed
+ * with the old landing in S6-14, so nothing public contradicts the grace period any more.
  */
 const en = translations.en;
 const publicEnglish = () => [

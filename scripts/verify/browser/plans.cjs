@@ -39,7 +39,7 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} $
   };
   const settle = () => page.waitForTimeout(600);
   const trail = async () => (await db.collection("audit_log").get()).docs.map((d) => d.data()).sort((a, b) => a.at - b.at);
-  const pricing = async () => { await page.goto(`${BASE}/new-landing`, { waitUntil: "load" }); return (await page.locator("#pricing").innerText()).replace(/\s+/g, " "); };
+  const pricing = async () => { await page.goto(`${BASE}/`, { waitUntil: "load" }); return (await page.locator("#pricing").innerText()).replace(/\s+/g, " "); };
   const editor = () => page.locator('[data-ui="plan-editor"]');
   const preview = async () => (await editor().locator('[data-ui="plan-preview"]').innerText()).replace(/\s+/g, " ");
   const card = (name) => page.locator('[data-ui="plan-card"]').filter({ has: page.getByRole("heading", { name, exact: true }) });

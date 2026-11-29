@@ -49,7 +49,7 @@
   - Files: `app/lp/*`, `components/Hero.tsx`, `components/lp/*`
   - Done when: no second design language remains; LP URLs still render and track.
   - Refs: STR-7
-- [ ] **S6-14** · S · Node-by-node visual QA against Figma, deviations logged and approved, remove the old landing components, merge and go live after owner sign-off on a preview URL.
+- [x] **S6-14** · S · Node-by-node visual QA against Figma, deviations logged and approved, remove the old landing components, merge and go live after owner sign-off on a preview URL.
   - Done when: owner sign-off recorded in `evidence/S6.md`; production serves the new page.
 
 ## Risks and notes
