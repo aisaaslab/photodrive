@@ -33,7 +33,7 @@ Owner decisions of 2026-11-27 (new):
 - 2026-11-27: **S0-06 Sentry wiring** built, inert until a DSN is set, proved end to end against a local stand-in (release, environment, privacy filter, browser and server); stays `[~]` until the owner's Sentry project shows the staging test error; see `evidence/S0.md`.
 - 2026-11-27: **S10-04 polish** done except the native-speaker review of the strings (a review sheet is ready: `evidence/S10-strings-review.md`): help text, empty states and keyboard / screen-reader pass for the three features, README feature list; see `evidence/S10.md`.
 - 2026-11-27: **Next.js upgraded 16.2.1 → 16.4.6** (security: the audit no longer lists `next`); see `evidence/S3.md`. 
-- 2026-11-27: **dependency advisories cleared**: 0 in production, 13 moderate left in the Firebase CLI's own tree (firebase-admin 14, firebase 13, vitest 5, firebase-tools 15); see `evidence/S3.md`.
+- 2026-11-27: **dependency advisories**: none high or critical; 8 moderate remain in production (one `uuid` chain inside firebase-admin 13, which had to go back from 14 because of a Vercel 500, see `evidence/S3.md`) and the Firebase CLI's own tree; see `evidence/S3.md`.
 - Next: nothing left that can be built without the owner. See the sections below (decisions, owner actions, release gates).
 
 ### Before turning on lapse enforcement (`GALLERY_LAPSE_ENFORCE=1`)
