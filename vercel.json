@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/reconcile-payments",
-      "schedule": "17 * * * *"
+      "schedule": "17 3 * * *"
     },
     {
       "path": "/api/cron/review-digest",
