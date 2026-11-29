@@ -1,7 +1,7 @@
 import "server-only";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import type { PlanInterval } from "@/lib/firestore/types";
-import { getStripe } from "@/lib/server/billing/stripe";
+import { lookupPromo } from "@/lib/server/billing/promo-lookup";
 import { resolveAccessDays } from "@/lib/promo-codes";
 import { paymentsCol, plansCol, usersCol } from "@/lib/server/repos/collections";
 
@@ -13,30 +13,6 @@ function periodMs(interval: PlanInterval | null | undefined): number {
   return interval === "monthly" ? MONTH_MS : YEAR_MS;
 }
 
-/**
- * Best-effort: the promotion code (e.g. "FREEYEAR") a checkout session used, so
- * the back office can show WHICH code someone signed up with, plus an optional
- * `access_days` metadata value set on the code/coupon in Stripe. Never throws;
- * returns nulls when Stripe can't be reached or no code was applied.
- */
-async function lookupPromo(sessionId: string): Promise<{ code: string | null; metaDays: unknown }> {
-  try {
-    const s = await getStripe().checkout.sessions.retrieve(sessionId, {
-      expand: ["total_details.breakdown.discounts.discount.promotion_code"],
-    });
-    const discount = s.total_details?.breakdown?.discounts?.[0]?.discount;
-    const promo = discount?.promotion_code;
-    const coupon = discount?.source?.coupon;
-    const couponObj = coupon && typeof coupon === "object" ? coupon : null;
-    if (promo && typeof promo === "object" && promo.code) {
-      return { code: promo.code, metaDays: promo.metadata?.access_days ?? couponObj?.metadata?.access_days };
-    }
-    if (couponObj) return { code: couponObj.name ?? null, metaDays: couponObj.metadata?.access_days };
-    return { code: null, metaDays: undefined };
-  } catch {
-    return { code: null, metaDays: undefined };
-  }
-}
 
 /**
  * Shared, idempotent subscription activator used by BOTH the Stripe webhook

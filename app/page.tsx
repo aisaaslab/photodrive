@@ -27,12 +27,12 @@ export default async function LandingPage() {
       <NavBar />
       <main>
         <Hero t={t} />
+        <TryIt />
         <BuiltFor t={t} />
         <HowItWorks t={t} />
         <Video />
         <Features t={t} />
         <ClientExperience t={t} />
-        <TryIt />
         <Why t={t} />
         <Pricing t={t} plans={plans} />
         <Faq t={t} />

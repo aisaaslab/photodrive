@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { getStripe, isSessionSettled } from "@/lib/server/billing/stripe";
+import { lookupPromo } from "@/lib/server/billing/promo-lookup";
 import { resolveAccessDays } from "@/lib/promo-codes";
 import type { FulfilSource, PaymentDoc, PlanInterval } from "@/lib/firestore/types";
 import { DAY_MS, computeExpiry, periodMs } from "@/lib/shared/billing-access";
@@ -35,28 +36,6 @@ export type FulfilOptions = {
   now?: () => number;
 };
 
-/**
- * Best-effort: the promotion code a $0 checkout used, and the optional
- * `access_days` metadata set on the code/coupon in Stripe. Never throws.
- */
-async function lookupPromo(sessionId: string): Promise<{ code: string | null; metaDays: unknown }> {
-  try {
-    const s = await getStripe().checkout.sessions.retrieve(sessionId, {
-      expand: ["total_details.breakdown.discounts.discount.promotion_code"],
-    });
-    const discount = s.total_details?.breakdown?.discounts?.[0]?.discount;
-    const promo = discount?.promotion_code;
-    const coupon = discount?.source?.coupon;
-    const couponObj = coupon && typeof coupon === "object" ? coupon : null;
-    if (promo && typeof promo === "object" && promo.code) {
-      return { code: promo.code, metaDays: promo.metadata?.access_days ?? couponObj?.metadata?.access_days };
-    }
-    if (couponObj) return { code: couponObj.name ?? null, metaDays: couponObj.metadata?.access_days };
-    return { code: null, metaDays: undefined };
-  } catch {
-    return { code: null, metaDays: undefined };
-  }
-}
 
 /**
  * metadata.uid → client_reference_id → the user who already has this Stripe customer id →

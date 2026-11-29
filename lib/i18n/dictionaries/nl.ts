@@ -14,7 +14,7 @@ export const nl: Translations = {
     badge: "Van Drive naar galerij",
     title1: "Je Google Drive wordt een",
     title2: "prachtige galerij.",
-    subtitle: "Google Drive is niet gebouwd om klanten te imponeren. PhotoDrive wel. Het zet je map met",
+    subtitle: "Google Drive is niet gebouwd om klanten te imponeren, PhotoDrive wel. Het zet je map met",
     subtitleBold: "foto's & video's",
     subtitleEnd: "om in een prachtige galerij in minder dan 60 seconden.",
     howItWorks: "Hoe het werkt",
@@ -668,7 +668,7 @@ export const nl: Translations = {
     hero: {
       badgeDrive: "Google Drive",
       badgeGallery: "Galerij in 60 seconden",
-      lead: "Google Drive is niet gebouwd om klanten te imponeren. PhotoDrive wel. Het zet je map met foto's & video's om in een prachtige galerij in minder dan 60 seconden.",
+      lead: "Google Drive is niet gebouwd om klanten te imponeren, PhotoDrive wel. Het zet je map met foto's & video's om in een prachtige galerij in minder dan 60 seconden.",
       ctaPrimary: "Maak je galerij",
       ctaDemo: "Bekijk live demo",
     },

@@ -77,7 +77,7 @@ Then follow [`scripts/verify/browser/README.md`](scripts/verify/browser/README.m
 |---|---|
 | `npm run dev` / `build` / `start` | Develop, build, serve the production build |
 | `npm run typecheck` | TypeScript, no emit |
-| `npm run lint` | ESLint (CI allows at most 11 warnings) |
+| `npm run lint` | ESLint (CI allows at most 8 warnings) |
 | `npm test` | Unit tests |
 | `npm run test:emu` | Tests that need the Firebase emulators (starts and stops them) |
 | `npm run i18n:check` | All six languages have the same keys |

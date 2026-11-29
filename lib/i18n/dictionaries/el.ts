@@ -16,7 +16,7 @@ export const el: Translations = {
     badge: "Από Drive σε gallery",
     title1: "Το Google Drive σου γίνεται",
     title2: "πανέμορφη gallery.",
-    subtitle: "Το Google Drive δεν φτιάχτηκε για να εντυπωσιάζει πελάτες. Το PhotoDrive ναι. Μετατρέπει τον φάκελό σου με",
+    subtitle: "Το Google Drive δεν φτιάχτηκε για να εντυπωσιάζει πελάτες, το PhotoDrive ναι. Μετατρέπει τον φάκελό σου με",
     subtitleBold: "φωτογραφίες & βίντεο",
     subtitleEnd: "σε μια πανέμορφη gallery σε λιγότερο από 60 δευτερόλεπτα.",
     howItWorks: "Πώς λειτουργεί",
@@ -690,7 +690,7 @@ export const el: Translations = {
     hero: {
       badgeDrive: "Google Drive",
       badgeGallery: "Gallery σε 60 δευτερόλεπτα",
-      lead: "Το Google Drive δεν φτιάχτηκε για να εντυπωσιάζει πελάτες. Το PhotoDrive ναι. Μετατρέπει τον φάκελό σου με φωτογραφίες & βίντεο σε μια πανέμορφη gallery σε λιγότερο από 60 δευτερόλεπτα.",
+      lead: "Το Google Drive δεν φτιάχτηκε για να εντυπωσιάζει πελάτες, το PhotoDrive ναι. Μετατρέπει τον φάκελό σου με φωτογραφίες & βίντεο σε μια πανέμορφη gallery σε λιγότερο από 60 δευτερόλεπτα.",
       ctaPrimary: "Δημιούργησε τη gallery σου",
       ctaDemo: "Δες live demo",
     },

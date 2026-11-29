@@ -19,7 +19,7 @@ export function FinalCta({ t }: { t: Translations }) {
     <section aria-labelledby="cta-title">
       <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-8 lg:pb-[100px] xl:px-20">
         <div className="relative isolate overflow-hidden rounded-[28px] border border-line px-6 py-12 sm:px-12 lg:rounded-[36px] lg:px-[72px] lg:py-[72px]">
-          <Image src="/landing/gallery-6.webp" alt="" fill sizes="(min-width: 1280px) 1280px, 100vw" className="-z-20 object-cover" />
+          <Image src="/landing/hero.webp" alt="" fill sizes="(min-width: 1280px) 1280px, 100vw" className="-z-20 object-cover" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-canvas/95 via-canvas/75 to-canvas/45 max-lg:from-canvas/90 max-lg:via-canvas/80 max-lg:to-canvas/70" />
           <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
             <div className="flex flex-col items-start gap-[22px]">

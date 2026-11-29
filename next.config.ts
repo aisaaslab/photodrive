@@ -23,7 +23,7 @@ const csp = [
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://checkout.stripe.com",
+  "form-action 'self' https://checkout.stripe.com https://www.facebook.com",
   "frame-ancestors 'self'",
   "report-uri /api/csp-report",
   "report-to csp",

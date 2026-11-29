@@ -56,7 +56,7 @@ export function MasonryGrid({ photos, subfolders = [], galleryId, allowDownload:
 
   const folderPhotos = inFolder(photos, activeFolder);
   const displayed = filterAndSort(folderPhotos, { filter, favorites, search, sort });
-  const { shown, hasMore, remaining, showMore, sentinelRef } = useProgressiveLimit(displayed, viewKey(filter, activeFolder, search, sort));
+  const { shown, hasMore, remaining, showMore, next } = useProgressiveLimit(displayed, viewKey(filter, activeFolder, search, sort));
   const indexById = new Map(displayed.map((p, i) => [p.id, i]));
 
   function toggleSelect(photoId: string) {
@@ -137,16 +137,17 @@ export function MasonryGrid({ photos, subfolders = [], galleryId, allowDownload:
         />
       )}
 
-      {/* Progressive loading: the sentinel triggers the next page on scroll;
-          the button is the fallback (and works without IntersectionObserver). */}
+      {/* Progressive loading: the gallery opens with its first photos; this adds the next batch (nothing loads by itself while scrolling). */}
       {hasMore && (
-        <div ref={sentinelRef} className="flex justify-center py-8">
+        <div className="flex flex-col items-center gap-2 py-8" data-ui="load-more">
           <button
+            type="button"
             onClick={showMore}
-            className="px-5 py-2.5 rounded-xl border border-line text-sm font-medium text-fg-soft hover:text-fg hover:border-fg-muted/40 bg-surface transition-all"
+            className="h-12 rounded-pill border border-line bg-surface px-7 text-sm font-semibold text-fg-soft transition-colors hover:border-fg-muted/40 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            {g.loadMore} ({remaining})
+            {g.loadMore} ({next})
           </button>
+          <p className="text-xs text-fg-muted tabular-nums" role="status">{shown.length} / {displayed.length}</p>
         </div>
       )}
 

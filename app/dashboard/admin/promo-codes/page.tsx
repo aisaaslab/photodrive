@@ -34,6 +34,9 @@ export default function AdminPromoCodesPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [editDays, setEditDays] = useState("");
   const [editNote, setEditNote] = useState("");
+  const [unrecorded, setUnrecorded] = useState(0);
+  const [recoverable, setRecoverable] = useState(0);
+  const [recovering, setRecovering] = useState(false);
 
   const auth = useCallback(async () => ({ "Content-Type": "application/json", Authorization: `Bearer ${await user!.getIdToken()}` }), [user]);
 
@@ -43,7 +46,7 @@ export default function AdminPromoCodesPage() {
       const res = await fetch("/api/admin/promo-codes", { headers: await auth() });
       if (!res.ok) throw new Error(String(res.status));
       const d = await res.json();
-      setRules(d.rules); setUnmanaged(d.unmanaged); setLoadError(false);
+      setRules(d.rules); setUnmanaged(d.unmanaged); setUnrecorded(d.unrecorded ?? 0); setRecoverable(d.recoverable ?? 0); setLoadError(false);
     } catch { setLoadError(true); } finally { setLoading(false); }
   }, [user, auth]);
   useEffect(() => { void load(); }, [load]);
@@ -65,6 +68,22 @@ export default function AdminPromoCodesPage() {
       setCode(""); setNote(""); setTouched(false);
       await load();
     } catch { setServerError("That did not work. Nothing was changed."); } finally { setCreating(false); }
+  }
+
+  async function recover() {
+    setRecovering(true);
+    try {
+      let found = 0, none = 0;
+      for (let i = 0; i < 25; i++) { // each request looks up a batch; repeat until none are left
+        const res = await fetch("/api/admin/promo-codes/recover", { method: "POST", headers: await auth() });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { toast(d.error || "Could not ask Stripe. Nothing was changed.", "error"); break; }
+        found += d.recovered; none += d.notFound;
+        if (!d.remaining) break;
+      }
+      toast(`${found} code${found === 1 ? "" : "s"} recovered from Stripe${none ? `; ${none} free sign-up${none === 1 ? "" : "s"} had no code` : ""}.`);
+      await load();
+    } catch { toast("Could not ask Stripe. Nothing was changed.", "error"); } finally { setRecovering(false); }
   }
 
   async function patch(r: Rule, body: Record<string, unknown>, done: string): Promise<boolean> {
@@ -102,6 +121,16 @@ export default function AdminPromoCodesPage() {
       </div>
 
       {loadError && <p role="alert" className="mb-4 text-sm text-danger">Could not load the codes. <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
+
+      {unrecorded > 0 && (
+        <section aria-label="Free sign-ups without a recorded code" data-ui="promo-unrecorded" className="mb-6 rounded-card border border-amber-500/25 bg-amber-500/[0.06] p-4 text-sm text-amber-100">
+          <p>
+            <strong>{unrecorded}</strong> free sign-up{unrecorded === 1 ? " has" : "s have"} no promo code on record, so {unrecorded === 1 ? "it is" : "they are"} not counted below.
+            {recoverable > 0 ? " Stripe knows which code each one used." : " Stripe had no code for them (a free checkout without one)."}
+          </p>
+          {recoverable > 0 && <div className="mt-3"><Button size="sm" variant="outline" loading={recovering} onClick={recover} data-ui="promo-recover">Look them up in Stripe</Button></div>}
+        </section>
+      )}
 
       <form onSubmit={create} noValidate className="bg-surface border border-line rounded-card p-5 mb-6" data-ui="promo-form">
         <h2 className="text-sm font-semibold text-fg mb-3">Add a free code</h2>
