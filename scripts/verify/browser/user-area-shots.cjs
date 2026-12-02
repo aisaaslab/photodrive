@@ -63,7 +63,7 @@ async function login(page, email) {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOT}/ua-created-${w}.png` }); await audit(page, `gallery created dialog ${w}`);
     await page.reload({ waitUntil: "load" }); await page.waitForSelector('button[aria-label="More"]');
-    await page.locator("button:has-text('Favori')").first().click(); await dialogShot("favourites");
+    await page.locator("button:has-text('Favori')").first().click(); await dialogShot("favorites");
     await page.goto(`${BASE}/dashboard/account`, { waitUntil: "load" }); await page.waitForTimeout(1500);
     await page.screenshot({ path: `${SHOT}/ua-account-${w}.png`, fullPage: true }); await audit(page, `account ${w}`);
     await ctx.close();

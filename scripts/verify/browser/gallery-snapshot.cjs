@@ -97,26 +97,26 @@ const BASE = "http://localhost:3997";
   await page.click('button[aria-label="Cancel"]');
   step("15 select mode off", await page.evaluate(() => document.querySelector('button[aria-label="Select"]') !== null));
 
-  // favourites
+  // favorites
   const heart = page.locator('button[aria-label="Add to favorites"]').first();
   const heartLabel = await heart.getAttribute("aria-label");
   await heart.click();
   await page.waitForTimeout(400);
-  step("16 favourite one", { label: heartLabel, posts: [...posts], storage: await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("favorites_")).map(([k, v]) => [k.replace(/_[^_]+$/, "_ID"), JSON.parse(v).length]))), bar: await bar() });
+  step("16 favorite one", { label: heartLabel, posts: [...posts], storage: await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("favorites_")).map(([k, v]) => [k.replace(/_[^_]+$/, "_ID"), JSON.parse(v).length]))), bar: await bar() });
   await page.click("[data-ui=filter-tabs] button:has-text('Favorites')");
-  step("17 favourites tab", { tiles: await tiles(), note: await page.evaluate(() => document.querySelector("[data-ui=favorites-note]")?.textContent.trim() ?? null) });
+  step("17 favorites tab", { tiles: await tiles(), note: await page.evaluate(() => document.querySelector("[data-ui=favorites-note]")?.textContent.trim() ?? null) });
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   step("18 after reload (server remembers)", await bar());
   await page.click("[data-ui=filter-tabs] button:has-text('Favorites')");
-  step("19 favourites after reload", await tiles());
+  step("19 favorites after reload", await tiles());
 
-  // lightbox on the favourites view (a one-photo snapshot), then on All
+  // lightbox on the favorites view (a one-photo snapshot), then on All
   await page.click(".photo-grid > *:first-child");
   await page.waitForTimeout(500);
-  step("20 lightbox from favourites", await lightbox());
+  step("20 lightbox from favorites", await lightbox());
   await page.keyboard.press("ArrowRight");
-  step("21 ArrowRight stays within the favourites snapshot", (await lightbox()).counter);
+  step("21 ArrowRight stays within the favorites snapshot", (await lightbox()).counter);
   await page.keyboard.press("Escape");
   step("22 Escape closes", await lightbox());
   await page.click("[data-ui=filter-tabs] button:has-text('All')");
@@ -141,10 +141,10 @@ const BASE = "http://localhost:3997";
   await page.waitForTimeout(250);
   step("29 zoom button", (await lightbox()).transform);
   await page.click('[role="dialog"] button[aria-label="Zoom"]');
-  // favourite inside the lightbox
+  // favorite inside the lightbox
   await page.click('[role="dialog"] button[aria-pressed]:has-text("Favorite")');
   await page.waitForTimeout(300);
-  step("30 favourite in lightbox", { lightbox: (await lightbox()).favoritePressed, posts: posts.length });
+  step("30 favorite in lightbox", { lightbox: (await lightbox()).favoritePressed, posts: posts.length });
   // slideshow advances by itself
   const before = (await lightbox()).counter;
   await page.click('[role="dialog"] button[title="Slideshow"]');

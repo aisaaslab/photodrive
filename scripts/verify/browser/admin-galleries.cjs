@@ -84,7 +84,7 @@ const settle = async (page) => { await page.waitForTimeout(600); await page.wait
   ok(await greek.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal scroll at 390");
   if (SHOT) await greek.screenshot({ path: `${SHOT}/gallery-unavailable-de-390.png` });
   const status = await visitor.evaluate(async () => (await fetch("/api/galleries/ga1/selection")).status);
-  ok(status === 404, "its favourites endpoint answers 404 too");
+  ok(status === 404, "its favorites endpoint answers 404 too");
 
   // filter and switch back on
   await page.getByRole("button", { name: /Switched off/ }).click(); await page.waitForTimeout(900); await settle(page);

@@ -43,7 +43,7 @@ async function ensurePhotographer() {
     name: "Yearly", description: "Everything, for a year", interval: "yearly", priceCents: 9900, currency: "eur",
     features: ["Unlimited galleries", "Originals at full resolution"], isPublic: true, active: true, highlight: true, sortOrder: 1, createdAt: Date.now(), updatedAt: Date.now(),
   });
-  // A client's favourites and submission on the public gallery, so the photographer's "Favorites" panel has something to show.
+  // A client's favorites and submission on the public gallery, so the photographer's "Favorites" panel has something to show.
   await db.collection("gallery_selections").doc("g-pub").set({
     galleryId: "g-pub", count: 2, updatedAt: Date.now(),
     items: [{ id: "1DriveImageFileIdAAAAAAAAAAAAAAAAAAA", name: "a.jpg" }, { id: "1DriveImageFileIdBBBBBBBBBBBBBBBBBBB", name: "b.jpg" }],

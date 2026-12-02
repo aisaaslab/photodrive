@@ -5,10 +5,10 @@ import { route } from "@/lib/server/http";
 import { writeAudit } from "@/lib/server/audit";
 import { assignPlanToUser, getPlanById } from "@/lib/plans";
 import { usersCol } from "@/lib/server/repos/collections";
-import { USER_FILTERS, decodeCursor, listUsersPage, type UserFilter } from "@/lib/server/repos/admin-users";
+import { USER_FILTERS, USER_SORTS, decodeCursor, decodeJoinedCursor, listUsersPage, type UserFilter, type UserSort } from "@/lib/server/repos/admin-users";
 
 /**
- * Admin-only: one page of users (S7-05). `?q=` searches e-mails by prefix, `?filter=` is all | active | expiring | lapsed | comped,
+ * Admin-only: one page of users (S7-05). `?q=` searches e-mails by prefix, `?filter=` is all | active | expiring | lapsed | comped, `?sort=` is email (default) | joined_desc | joined_asc (the plain "Everyone" list only),
  * `?cursor=` continues a previous page, `?limit=` is 1 to 50 (default 25). Nothing here reads a whole collection.
  */
 export const GET = route("admin.users.list", async (req: NextRequest) => {
@@ -18,11 +18,13 @@ export const GET = route("admin.users.list", async (req: NextRequest) => {
   const params = new URL(req.url).searchParams;
   const filter = (params.get("filter") ?? "all") as UserFilter;
   if (!USER_FILTERS.includes(filter)) return NextResponse.json({ error: "Unknown filter" }, { status: 400 });
+  const sort = (params.get("sort") ?? "email") as UserSort;
+  if (!USER_SORTS.includes(sort)) return NextResponse.json({ error: "Unknown sort" }, { status: 400 });
   const limit = Number(params.get("limit") ?? 25);
   const q = (params.get("q") ?? "").slice(0, 200);
-  if (params.get("cursor") && !decodeCursor(params.get("cursor"))) return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+  if (params.get("cursor") && !decodeCursor(params.get("cursor")) && !decodeJoinedCursor(params.get("cursor"))) return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
 
-  const page = await listUsersPage({ q, filter, cursor: params.get("cursor"), limit: Number.isFinite(limit) ? limit : 25 });
+  const page = await listUsersPage({ q, filter, sort, cursor: params.get("cursor"), limit: Number.isFinite(limit) ? limit : 25 });
   return NextResponse.json(page);
 });
 
