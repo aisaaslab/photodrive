@@ -21,7 +21,7 @@ export default async function OpengraphImage() {
           backgroundImage: "radial-gradient(ellipse 80% 60% at 85% 0%, rgba(45,171,224,0.28), rgba(6,8,12,0) 70%)",
         }}
       >
-        <img src={logo} alt="" width={330} height={90} style={{ marginBottom: 56 }} />
+        <img src={logo} alt="" width={330} height={77} style={{ marginBottom: 56 }} />
         <div style={{ display: "flex", fontSize: 66, fontWeight: 800, color: "#f5f7fa", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{en.hero.title1}</div>
         <div style={{ display: "flex", fontSize: 66, fontWeight: 800, color: "#2dabe0", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{en.hero.title2}</div>
         <div style={{ display: "flex", marginTop: 40, fontSize: 28, color: "#9aa6b6" }}>{APP_DESCRIPTION} · {APP_DOMAIN}</div>
