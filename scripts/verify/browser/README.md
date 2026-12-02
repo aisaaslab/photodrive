@@ -2,7 +2,7 @@
 
 Proves, in a real browser against a production build, that a private gallery (and one with downloads off) sends **no Drive file id and
 no Google image/Drive URL** to the visitor, and that the signed `/api/g/…` delivery works: images load, originals need the unlock
-cookie, a tampered link is refused, videos stream from the signed URL, favourites travel as tokens, and a public gallery is delivered
+cookie, a tampered link is refused, videos stream from the signed URL, favorites travel as tokens, and a public gallery is delivered
 exactly as before.
 
 It needs no network and no real credentials: Firestore runs in the emulator, Google Drive is stood in for by `fake-drive.cjs`
@@ -26,9 +26,9 @@ NODE_PATH=$(npm root -g) node scripts/verify/browser/browser.cjs          # Play
 
 Also `NODE_PATH=$(npm root -g) node scripts/verify/browser/zip.cjs` checks, in the same setup, that selecting photos and pressing "Download (.zip)" yields a valid zip in the browser (public gallery through the proxy, private gallery through the signed URLs).
 
-**Behaviour snapshot** (`gallery-snapshot.cjs`): records 33 observable facts about the public gallery page (tab counts, search, sort, folders, show-more, selection mode, favourites persisted through the server, and the lightbox: counter, keys, zoom, thumbnail strip, slideshow, video) as JSON. It uses the seeded `bigtest` gallery (130 files and a subfolder, served by `fake-drive.cjs`). Reset the emulator and reseed before each run (the favourites step writes), then compare two runs with `diff`: identical output means a refactor changed nothing a visitor can see. Used for S5-08 and S5-10.
+**Behaviour snapshot** (`gallery-snapshot.cjs`): records 33 observable facts about the public gallery page (tab counts, search, sort, folders, show-more, selection mode, favorites persisted through the server, and the lightbox: counter, keys, zoom, thumbnail strip, slideshow, video) as JSON. It uses the seeded `bigtest` gallery (130 files and a subfolder, served by `fake-drive.cjs`). Reset the emulator and reseed before each run (the favorites step writes), then compare two runs with `diff`: identical output means a refactor changed nothing a visitor can see. Used for S5-08 and S5-10.
 
-**Signed-in dashboard snapshot** (`dashboard-snapshot.cjs`): signs a fake photographer in through the app's own login form and records 38 observations of what the dashboard DOES (cards, search, sort, copy link, the client's favourites panel and the owner's zip download, the settings modal and its validations, cover picker, delete, new gallery) together with every API request the screens send. It records behaviour, not appearance, so it stays valid through a redesign (the selectors use visible text and ARIA roles; expect to update them when labels change).
+**Signed-in dashboard snapshot** (`dashboard-snapshot.cjs`): signs a fake photographer in through the app's own login form and records 38 observations of what the dashboard DOES (cards, search, sort, copy link, the client's favorites panel and the owner's zip download, the settings modal and its validations, cover picker, delete, new gallery) together with every API request the screens send. It records behaviour, not appearance, so it stays valid through a redesign (the selectors use visible text and ARIA roles; expect to update them when labels change).
 It needs the browser pointed at the emulators: build with `NEXT_PUBLIC_FIREBASE_EMULATORS=1 NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-photodrive NEXT_PUBLIC_FIREBASE_API_KEY=fake-key` (the switch in `lib/firebase/emulator.ts` only activates for a `demo-` project), start the server with `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` as well, and let `seed.cjs` create the photographer. Reset the emulators (Firestore and Auth) and reseed before each run, then `diff` two runs.
 
 **Language check** (`i18n.cjs`, S5-06): proves one language per page, server-rendered in the visitor's language, remembered in a cookie. It needs the real dictionaries, so run it with tsx: `NODE_PATH=$(npm root -g) npx tsx scripts/verify/browser/i18n.cjs` (a production build on :3997, no Drive or sign-in needed).
@@ -39,7 +39,7 @@ It needs the browser pointed at the emulators: build with `NEXT_PUBLIC_FIREBASE_
 
 **Stored baselines** (`baselines/dashboard.json`, `baselines/gallery.json`): the output of the two snapshot scripts on a known-good build (dashboard baseline re-taken after the S5-12 photographer-area re-skin; its only differences from the earlier one are the language button reading "EN" and the Drive folder field having a label). To check a change: `emu-reset.sh`, `serve-emu.sh`, run the script into a file, `diff` it with the baseline. Update a baseline only on purpose, in the same commit as the UI change that explains it.
 
-**User-area screens** (`user-area-shots.cjs`): screenshots plus an axe audit (set `AXE_PATH` to an `axe.min.js`, for example from `npm pack axe-core`) of login, dashboard, settings dialog, new-gallery form, favourites modal and account at 1280 and 390.
+**User-area screens** (`user-area-shots.cjs`): screenshots plus an axe audit (set `AXE_PATH` to an `axe.min.js`, for example from `npm pack axe-core`) of login, dashboard, settings dialog, new-gallery form, favorites modal and account at 1280 and 390.
 
 Prints one PASS/FAIL line per check. On staging, run the same page checks by hand against a real private gallery (S3-11).
 

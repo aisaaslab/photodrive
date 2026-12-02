@@ -77,11 +77,11 @@ const clean = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/(?:\d{1,2} [A
   step("05 copy link", { button: clean(await card("Public test").innerText()).slice(-60), clipboard: (await page.evaluate(() => navigator.clipboard.readText())).replace(/^https?:\/\/[^/]+/, "BASE"), toast: await toastText() });
   step("06 open link", await card("Public test").locator('a:has-text("Open")').evaluate((a) => ({ href: a.getAttribute("href"), target: a.getAttribute("target") })));
 
-  // ---- the client's favourites (selections) panel
+  // ---- the client's favorites (selections) panel
   const before = clean(await card("Public test").innerText());
   await card("Public test").getByRole("button", { name: /Favorites/ }).first().click();
   await page.waitForTimeout(700);
-  step("07 favourites panel", { newBadgeBefore: /\bnew\b/i.test(before), text: clean(await dialog().innerText()), buttons: await dialog().locator("button").evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") || e.textContent).trim().replace(/\s+/g, " ")).filter(Boolean)) });
+  step("07 favorites panel", { newBadgeBefore: /\bnew\b/i.test(before), text: clean(await dialog().innerText()), buttons: await dialog().locator("button").evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") || e.textContent).trim().replace(/\s+/g, " ")).filter(Boolean)) });
   const copyList = dialog().locator("button:has-text('Copy')").first();
   if (await copyList.count()) { await copyList.click(); await page.waitForTimeout(250); step("08 copy selection list", await page.evaluate(() => navigator.clipboard.readText())); }
   // S10-01: the CSV export, with and without file extensions, through the owner-only endpoint.

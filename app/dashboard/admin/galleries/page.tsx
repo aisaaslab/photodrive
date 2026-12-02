@@ -155,7 +155,7 @@ export default function AdminGalleriesPage() {
       {target && (
         <Modal onClose={() => setTarget(null)} ariaLabel={`Switch off ${target.name}`} className="w-full max-w-md bg-surface border border-line rounded-card p-6 shadow-2xl">
           <h2 className="text-lg font-bold text-fg mb-2" style={{ fontFamily: "var(--font-brand), sans-serif" }}>Switch off “{target.name}”?</h2>
-          <p className="text-sm text-fg-muted mb-4">Anyone opening <span className="font-mono">/gallery/{target.slug}</span> will see a polite “not available” page, and its photos, downloads and favourites stop working, for visitors and for the owner. Nothing is deleted; you can switch it back on at any time.</p>
+          <p className="text-sm text-fg-muted mb-4">Anyone opening <span className="font-mono">/gallery/{target.slug}</span> will see a polite “not available” page, and its photos, downloads and favorites stop working, for visitors and for the owner. Nothing is deleted; you can switch it back on at any time.</p>
           <label htmlFor="disable-reason" className="block text-xs text-fg-muted mb-1">Reason (for the team only, never shown to visitors)</label>
           <textarea id="disable-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={2} placeholder="e.g. Copyright complaint, 27 Nov" className="w-full bg-surface-2 border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/60 mb-4" />
           <div className="flex justify-end gap-2">

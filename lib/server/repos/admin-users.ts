@@ -1,5 +1,5 @@
 import "server-only";
-import { FieldPath, type DocumentData, type Firestore, type Query, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { FieldPath, Timestamp, type DocumentData, type Firestore, type Query, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { accessSourceOf, latestPaymentByUid, paymentFlagsByUid, type AccessSource, type PaymentFlag } from "@/lib/access-source";
 import { toMs } from "@/lib/server/migrations/restore-created-at";
@@ -20,6 +20,9 @@ import { auditLogCol, galleriesCol, paymentsCol, usersCol } from "./collections"
  */
 export type UserFilter = "all" | "active" | "expiring" | "lapsed" | "comped";
 export const USER_FILTERS: readonly UserFilter[] = ["all", "active", "expiring", "lapsed", "comped"];
+/** How the "Everyone" list is ordered: by e-mail, or by the date the account was created (newest or oldest first). */
+export type UserSort = "email" | "joined_desc" | "joined_asc";
+export const USER_SORTS: readonly UserSort[] = ["email", "joined_desc", "joined_asc"];
 export const MAX_PAGE = 50;
 const DAY = 24 * 60 * 60 * 1000;
 /** Far-future sentinel used for "lifetime / comp" access (Jan 1, 3000). */
@@ -35,7 +38,7 @@ export type AdminUserRow = {
   planId: string | null; planName: string | null; planInterval: string | null;
   paymentFlags: PaymentFlag[];
 };
-export type UsersPage = { users: AdminUserRow[]; nextCursor: string | null; total: number; needsBackfill: number };
+export type UsersPage = { users: AdminUserRow[]; nextCursor: string | null; total: number; needsBackfill: number; /** Only when sorted by date joined: accounts with no recorded creation date, which that ordering cannot place. */ noJoinDate?: number };
 
 export { decodeCursor };
 
@@ -113,10 +116,71 @@ async function enrich(db: Firestore, docs: QueryDocumentSnapshot[], now: number)
   });
 }
 
-export async function listUsersPage(opts: { q?: string; filter?: UserFilter; cursor?: string | null; limit?: number }, db: Firestore = getAdminDb(), now = Date.now()): Promise<UsersPage> {
+/**
+ * "Date joined" ordering. The creation date is stored as a Firestore Timestamp for most profiles and as a plain number for restored ones,
+ * and a range query only matches its own type, so the two kinds are read as two ordered streams and merged by date. The cursor holds the
+ * last document taken from each stream, so a page is two small indexed queries (single-field indexes only) and stays stable when accounts
+ * are added or removed between pages.
+ */
+type JoinedPos = { k: number; id: string };
+type JoinedCursor = { j: 1; t: JoinedPos | null; n: JoinedPos | null };
+const encodeJoined = (c: JoinedCursor) => Buffer.from(JSON.stringify(c)).toString("base64url");
+export function decodeJoinedCursor(raw: string | null | undefined): JoinedCursor | null {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    const pos = (v: unknown): JoinedPos | null | undefined => (v === null ? null : v && typeof v === "object" && typeof (v as JoinedPos).k === "number" && typeof (v as JoinedPos).id === "string" ? { k: (v as JoinedPos).k, id: (v as JoinedPos).id } : undefined);
+    const t = pos(c?.t), n = pos(c?.n);
+    if (c?.j === 1 && t !== undefined && n !== undefined) return { j: 1, t, n };
+  } catch { /* fall through */ }
+  return null;
+}
+
+async function listJoined(db: Firestore, dir: "asc" | "desc", rawCursor: string | null | undefined, limit: number): Promise<{ docs: QueryDocumentSnapshot[]; nextCursor: string | null }> {
+  const cursor = decodeJoinedCursor(rawCursor) ?? { j: 1 as const, t: null, n: null };
+  const base = (kind: "t" | "n") => {
+    const users = usersCol(db);
+    const ranged = kind === "t" ? users.where("createdAt", ">=", Timestamp.fromMillis(0)) : users.where("createdAt", ">=", 0);
+    return ranged.orderBy("createdAt", dir).orderBy(FieldPath.documentId(), dir);
+  };
+  const read = async (kind: "t" | "n", pos: JoinedPos | null) => {
+    const q = base(kind);
+    return (await (pos ? q.startAfter(kind === "t" ? Timestamp.fromMillis(pos.k) : pos.k, pos.id) : q).limit(limit + 1).get()).docs;
+  };
+  const [ts, ns] = await Promise.all([read("t", cursor.t), read("n", cursor.n)]);
+  const when = (d: QueryDocumentSnapshot) => toMs(d.get("createdAt")) ?? 0;
+  // the stream whose next document comes first in this ordering (ties by id, in the same direction)
+  const before = (a: QueryDocumentSnapshot, b: QueryDocumentSnapshot) => {
+    const c = when(a) - when(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return dir === "asc" ? c < 0 : c > 0;
+  };
+  const docs: QueryDocumentSnapshot[] = [];
+  let i = 0, j = 0;
+  while (docs.length < limit && (i < ts.length || j < ns.length)) {
+    const takeT = j >= ns.length || (i < ts.length && before(ts[i], ns[j]));
+    docs.push(takeT ? ts[i++] : ns[j++]);
+  }
+  const more = i < ts.length || j < ns.length;
+  const pos = (taken: number, list: QueryDocumentSnapshot[], prev: JoinedPos | null): JoinedPos | null => (taken > 0 ? { k: when(list[taken - 1]), id: list[taken - 1].id } : prev);
+  return { docs, nextCursor: more ? encodeJoined({ j: 1, t: pos(i, ts, cursor.t), n: pos(j, ns, cursor.n) }) : null };
+}
+
+export async function listUsersPage(opts: { q?: string; filter?: UserFilter; sort?: UserSort; cursor?: string | null; limit?: number }, db: Firestore = getAdminDb(), now = Date.now()): Promise<UsersPage> {
   const filter: UserFilter = opts.filter && USER_FILTERS.includes(opts.filter) ? opts.filter : "all";
   const limit = Math.min(MAX_PAGE, Math.max(1, Math.floor(opts.limit ?? 25)));
   const q = (opts.q ?? "").trim();
+  // Date-joined ordering applies to the plain "Everyone" list; a search or a status filter keeps its own natural order.
+  const joinedDir = !q && filter === "all" && opts.sort === "joined_desc" ? "desc" : !q && filter === "all" && opts.sort === "joined_asc" ? "asc" : null;
+  if (joinedDir) {
+    const [{ docs, nextCursor }, total, indexed, withTs, withNum] = await Promise.all([
+      listJoined(db, joinedDir, opts.cursor, limit),
+      usersCol(db).count().get().then((s) => s.data().count),
+      usersCol(db).where("emailLower", ">=", "").count().get().then((s) => s.data().count),
+      usersCol(db).where("createdAt", ">=", Timestamp.fromMillis(0)).count().get().then((s) => s.data().count),
+      usersCol(db).where("createdAt", ">=", 0).count().get().then((s) => s.data().count),
+    ]);
+    return { users: await enrich(db, docs, now), nextCursor, total, needsBackfill: Math.max(0, total - indexed), noJoinDate: Math.max(0, total - withTs - withNum) };
+  }
   const { query, field } = buildQuery(db, filter, q, now);
   // With a search the filter is applied to the matches; otherwise the query itself is the filter.
   const inMemory = q ? filter : "all";

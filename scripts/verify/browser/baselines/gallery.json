@@ -203,7 +203,7 @@
  },
  "14 deselect all": true,
  "15 select mode off": true,
- "16 favourite one": {
+ "16 favorite one": {
   "label": "Add to favorites",
   "posts": [
    {
@@ -240,7 +240,7 @@
    ]
   }
  },
- "17 favourites tab": {
+ "17 favorites tab": {
   "tiles": {
    "photos": 1,
    "videos": 0,
@@ -275,7 +275,7 @@
    "Name Z→A"
   ]
  },
- "19 favourites after reload": {
+ "19 favorites after reload": {
   "photos": 1,
   "videos": 0,
   "first": [
@@ -285,7 +285,7 @@
    "IMG_001.jpg"
   ]
  },
- "20 lightbox from favourites": {
+ "20 lightbox from favorites": {
   "counter": "1 / 1",
   "imgAlt": "IMG_001.jpg",
   "imgSrc": "/api/photos/proxy?g=g-big&fileId=BIGFILE001xxxxxxxxxxxxxxxxxxxx&size=preview",
@@ -302,7 +302,7 @@
   "activeStrip": 0,
   "transform": "|transform: translate(0px, 0px) scale(1); transition: transform 0.2s, opacity 0.3s; cursor: zoom-in;"
  },
- "21 ArrowRight stays within the favourites snapshot": "1 / 1",
+ "21 ArrowRight stays within the favorites snapshot": "1 / 1",
  "22 Escape closes": null,
  "23 lightbox on tile 3": {
   "counter": "3 / 135",
@@ -343,7 +343,7 @@
  "27 zoom in (+)": "|transform: translate(0px, 0px) scale(1.5); transition: transform 0.2s, opacity 0.3s; cursor: grab;",
  "28 zoom reset (0)": "|transform: translate(0px, 0px) scale(1); transition: transform 0.2s, opacity 0.3s; cursor: zoom-in;",
  "29 zoom button": "|transform: translate(0px, 0px) scale(2.5); transition: transform 0.2s, opacity 0.3s; cursor: grab;",
- "30 favourite in lightbox": {
+ "30 favorite in lightbox": {
   "lightbox": [
    "false",
    "true",

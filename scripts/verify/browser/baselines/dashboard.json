@@ -34,7 +34,7 @@
  ],
  "03 search nothing": {
   "titles": [],
-  "page": "EN T Welcome, Test 4 galleries New Gallery Newest first Oldest first Name A→Z Name Z→A All 4 Public 3 Private 1 New favourites 1 No gallery found with the name \"zzz-nothing\" No galleries yet No need to upload anything again. You use the Google Drive you already have. 1 Upload your photos & videos to Google Drive Use the Google Drive you already have — nothing new to learn. 2 Make the folder public"
+  "page": "EN T Welcome, Test 4 galleries New Gallery Newest first Oldest first Name A→Z Name Z→A All 4 Public 3 Private 1 New favorites 1 No gallery found with the name \"zzz-nothing\" No galleries yet No need to upload anything again. You use the Google Drive you already have. 1 Upload your photos & videos to Google Drive Use the Google Drive you already have — nothing new to learn. 2 Make the folder public "
  },
  "04 sort Oldest first": [
   "Big gallery",
@@ -69,7 +69,7 @@
   "href": "https://example.com/gallery/pubtest",
   "target": "_blank"
  },
- "07 favourites panel": {
+ "07 favorites panel": {
   "newBadgeBefore": true,
   "text": "Client's favorites Public test SELECTION SENT Sent by Maria Client DATE, TIME · maria@example.com Note: Please retouch these 2 photos selected a.jpg b.jpg Without file extensions Download CSV Paste the list into Lightroom's text filter, or open the CSV in a spreadsheet, to find these photos fast. Copy list Download files (.zip)",
   "buttons": [

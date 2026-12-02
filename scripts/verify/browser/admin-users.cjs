@@ -45,6 +45,26 @@ const settle = async (page) => { await page.waitForTimeout(500); await page.wait
 
   await page.getByRole("button", { name: "Load more" }).click(); await page.waitForTimeout(800);
   ok((await rows(page).count()) === 50, "Load more appends the next 25");
+
+  // sorting by the date joined (the plain Everyone list)
+  const sortSel = page.locator('[data-ui="users-sort"]');
+  ok(await sortSel.isVisible(), "a Sort by control is offered on the Everyone list");
+  const dates = async () => (await rows(page).evaluateAll((els) => els.map((e) => e.innerText))).map((t) => { const m = t.match(/[A-Z][a-z]{2} \d{2}, \d{4}/g); return m ? Date.parse(m[m.length - 1]) : NaN; });
+  await sortSel.selectOption("joined_desc"); await settle(page);
+  const jd1 = await dates();
+  ok(jd1.length === 25 && jd1.every((v, k) => k === 0 || v <= jd1[k - 1]), "newest first: the dates never go up the list");
+  await sortSel.selectOption("joined_asc"); await settle(page);
+  const jd2 = await dates();
+  ok(jd2.length === 25 && jd2.every((v, k) => k === 0 || v >= jd2[k - 1]) && jd2[0] <= jd1[0], "oldest first: the dates never go down the list");
+  await rows(page).first().scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Load more" }).click(); await page.waitForTimeout(800);
+  ok((await rows(page).count()) === 50, "Load more works in the date order too");
+  await page.fill("#user-search", "bulk0007"); await settle(page);
+  ok(!(await sortSel.isVisible()), "a search hides the sort control (it keeps its own order)");
+  await page.fill("#user-search", ""); await settle(page);
+  await sortSel.selectOption("email"); await settle(page);
+  const mails = (await rows(page).evaluateAll((els) => els.map((e) => (e.innerText.match(/\S+@\S+/) || [""])[0].toLowerCase())));
+  ok(mails.length === 25 && mails.every((v, k) => k === 0 || v >= mails[k - 1]), "back to e-mail A–Z");
   let more = 0; while (await page.getByRole("button", { name: "Load more" }).count() && more < 60) { await page.getByRole("button", { name: "Load more" }).click(); await page.waitForTimeout(250); more++; }
   const everyone = await rows(page).count();
   ok(everyone >= 1205 && everyone <= 1206, `paging to the end reaches every searchable profile (got ${everyone}; 1,205 seeded, plus the administrator whose sign-in wrote its own e-mail index)`);

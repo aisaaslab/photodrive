@@ -47,7 +47,7 @@ async function visit(browser, slug, { unlock } = {}) {
     check("private, unlocked: no request URL contains a Drive id", requests.filter((u) => findLeaks(u).length).length === 0);
     check("private, unlocked: no 4xx/5xx from the API", failures.length === 0, failures.join(" | "));
 
-    // download link and a favourite
+    // download link and a favorite
     const dl = await page.$$eval("a[download]", (els) => els.map((e) => e.getAttribute("href")));
     check("private, unlocked: download links are signed same-site URLs", dl.length >= 1 && dl.every((h) => h.startsWith("/api/g/") && h.includes("size=full")), `${dl.length} links`);
     const status = await page.evaluate(async (h) => (await fetch(h)).status, dl[0]);
@@ -77,16 +77,16 @@ async function visit(browser, slug, { unlock } = {}) {
     check("private: the video plays from a signed same-site stream, with no Drive iframe", video.length === 1 && String(video[0]).includes("size=stream") && !iframes.some((s) => s.includes("drive.google")), JSON.stringify({ video, iframes }));
     await page.keyboard.press("Escape");
 
-    // favourite a photo and read it back
+    // favorite a photo and read it back
     const heart = await page.$('button[aria-label*="avorite" i], button[aria-label*="avourite" i]');
     if (heart) {
       const posted = page.waitForResponse((r) => r.url().includes("/selection") && r.request().method() === "POST");
       await heart.click({ force: true });
       const resp = await posted;
       const sent = resp.request().postData() || "";
-      check("private: a favourite is sent as a token, not a Drive id", resp.status() === 200 && findLeaks(sent).length === 0, `status ${resp.status()} body ${sent.slice(0, 120)}`);
+      check("private: a favorite is sent as a token, not a Drive id", resp.status() === 200 && findLeaks(sent).length === 0, `status ${resp.status()} body ${sent.slice(0, 120)}`);
     } else {
-      check("private: favourite button found", false);
+      check("private: favorite button found", false);
     }
     await ctx.close();
   }

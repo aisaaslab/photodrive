@@ -46,7 +46,7 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} $
   const dlg = page.getByRole("dialog");
   await page.waitForFunction(() => /selected|hasn't selected/i.test(document.querySelector('[role="dialog"]').innerText), null, { timeout: 15000 }).catch(() => {});
   const t = (await dlg.innerText()).replace(/\s+/g, " ");
-  check("it lists the client's favourites with a count", /selected/i.test(t), t.slice(0, 200));
+  check("it lists the client's favorites with a count", /selected/i.test(t), t.slice(0, 200));
   check("it explains what the export is for (short help text)", /Lightroom/.test(t) && /CSV/.test(t), t);
   const ext = dlg.getByLabel("Without file extensions");
   await ext.focus(); await page.keyboard.press("Space");
