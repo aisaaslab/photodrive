@@ -123,10 +123,20 @@ describe("PAY-1: returning customer cannot renew", () => {
     expect(sessionsList).not.toHaveBeenCalled();
   });
 
-  it("[defect with BILLING_FULFIL_V2 off] returns alreadyPaid and leaves the account expired", async () => {
+  it("[fixed in the legacy path] a lapsed monthly customer whose last payment is already recorded gets a new Checkout URL", async () => {
+    const res = await checkout(request());
+    const body = await res.json();
+    expect(body.url).toBe("https://checkout.stripe.test/new");
+    expect(body.alreadyPaid).toBeUndefined();
+    expect(sessionsCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("[legacy] still reconciles a paid session that was never recorded (webhook missed)", async () => {
+    sessionsList.mockResolvedValue({
+      data: [sessionFixture("paid", { id: "cs_unrecorded", metadata: { uid: "u1", planId: "monthly", interval: "monthly" } })],
+    });
     const res = await checkout(request());
     expect(await res.json()).toEqual({ alreadyPaid: true });
     expect(sessionsCreate).not.toHaveBeenCalled();
-    expect((await user("u1")).subscriptionExpiresAt).toBeLessThan(Date.now());
   });
 });
