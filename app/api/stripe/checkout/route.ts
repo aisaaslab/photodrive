@@ -8,6 +8,7 @@ import { ensureStripeCustomer } from "@/lib/server/billing/customer";
 import { getStripe, StripeConfigError } from "@/lib/server/billing/stripe";
 import { activateSubscription } from "@/lib/stripe/activate";
 import { getPlanById } from "@/lib/plans";
+import { paymentsCol } from "@/lib/server/repos/collections";
 import { APP_NAME } from "@/lib/branding";
 import type { PlanInterval } from "@/lib/firestore/types";
 
@@ -60,9 +61,16 @@ export const POST = route("stripe.checkout.post", async (req: NextRequest) => {
         created: { gte: oneYearAgo },
         limit: 100,
       });
-      const paid = sessions.data.find(
+      const candidates = sessions.data.filter(
         (s) => s.payment_status === "paid" && (s.metadata?.planId ?? null) === planId
       );
+      // Only a payment that was never fulfilled (no payments/{sessionId} record, e.g. the webhook never landed) is worth
+      // reconciling. One already recorded has had its access granted; if that access has since lapsed (a monthly plan lasts
+      // 30 days, this lookup covers a year) the customer is renewing and must reach Stripe.
+      let paid: (typeof candidates)[number] | undefined;
+      for (const c of candidates) {
+        if (!(await paymentsCol(getAdminDb()).doc(c.id).get()).exists) { paid = c; break; }
+      }
       if (paid) {
         await activateSubscription({
           uid: decoded.uid,
