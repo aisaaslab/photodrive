@@ -36,6 +36,8 @@ export type AdminUserRow = {
   accessSource: AccessSource | null; promoCode: string | null;
   lastPaymentCents: number | null; lastPaymentCurrency: string | null;
   planId: string | null; planName: string | null; planInterval: string | null;
+  /** Subscription billing: does Stripe charge them again by itself, and Stripe's status for the subscription (null: no subscription, e.g. a one-time or comped account). */
+  autoRenew: boolean | null; billingStatus: string | null;
   paymentFlags: PaymentFlag[];
 };
 export type UsersPage = { users: AdminUserRow[]; nextCursor: string | null; total: number; needsBackfill: number; /** Only when sorted by date joined: accounts with no recorded creation date, which that ordering cannot place. */ noJoinDate?: number };
@@ -111,6 +113,7 @@ async function enrich(db: Firestore, docs: QueryDocumentSnapshot[], now: number)
       promoCode: (typeof d.promoCode === "string" ? d.promoCode : null) ?? lp?.promoCode ?? null,
       lastPaymentCents: lp?.amountTotal ?? null, lastPaymentCurrency: lp?.currency ?? null,
       planId: typeof d.planId === "string" ? d.planId : null, planName: typeof d.planName === "string" ? d.planName : null, planInterval: typeof d.planInterval === "string" ? d.planInterval : null,
+      autoRenew: typeof d.stripeSubscriptionId === "string" ? d.autoRenew === true : null, billingStatus: typeof d.billingStatus === "string" ? d.billingStatus : null,
       paymentFlags: flags.get(doc.id) ?? [],
     };
   });

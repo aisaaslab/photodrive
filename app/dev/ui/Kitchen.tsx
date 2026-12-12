@@ -100,7 +100,7 @@ export function Kitchen() {
           </Block>
 
           <Block title="SectionHeader">
-            <SectionHeader eyebrow="Pricing" title="Simple pricing. No surprises." lead="One-time payment, no auto-renewal." />
+            <SectionHeader eyebrow="Pricing" title="Simple pricing. No surprises." lead="A subscription, cancel anytime." />
             <SectionHeader align="left" compact eyebrow="Client experience" title="A calm, fast, branded space for your clients." />
           </Block>
 

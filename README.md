@@ -42,7 +42,7 @@ PhotoDrive is a subscription web app for photographers, studios and event shoote
 | Styling | Tailwind CSS v4 on design tokens; Manrope, self-hosted |
 | Data and auth | Firebase Auth and Firestore (Admin SDK on the server only) |
 | Photos | Google Drive API, read-only |
-| Payments | Stripe Checkout and webhooks (one-time payments, no auto-renewal) |
+| Payments | Stripe Checkout and webhooks (recurring subscriptions: monthly, quarterly, every 6 months or yearly, set per plan by the admin) |
 | Rate limits | Upstash Redis (optional but recommended in production) |
 | E-mail | SMTP or Resend |
 | Monitoring | Sentry (off until a DSN is set) |

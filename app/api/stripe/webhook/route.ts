@@ -4,7 +4,25 @@ import { getStripe, getWebhookSecret, isSessionSettled, StripeConfigError } from
 import { activateSubscription, resolveUidForSession } from "@/lib/stripe/activate";
 import { requestLogger } from "@/lib/server/log";
 import { billingFulfilV2 } from "@/lib/server/billing/flags";
+import { paymentsCol } from "@/lib/server/repos/collections";
 import { handleStripeEvent } from "@/lib/server/billing/events/dispatch";
+
+/**
+ * Whether an event belongs to subscription billing. Refunds and disputes carry only a payment intent, so they count when that intent
+ * paid a subscription invoice we recorded: refunding a renewal must take back its period whatever BILLING_FULFIL_V2 says.
+ */
+async function isSubscriptionEvent(event: Stripe.Event): Promise<boolean> {
+  if (event.type.startsWith("invoice.") || event.type.startsWith("customer.subscription.")) return true;
+  if (event.type.startsWith("checkout.session.")) return (event.data.object as Stripe.Checkout.Session).mode === "subscription";
+  if (event.type === "charge.refunded" || event.type.startsWith("charge.dispute.")) {
+    const pi = (event.data.object as { payment_intent?: string | { id: string } | null }).payment_intent;
+    const id = typeof pi === "string" ? pi : pi?.id;
+    if (!id) return false;
+    const hit = await paymentsCol().where("paymentIntentId", "==", id).limit(1).get();
+    return !hit.empty && typeof hit.docs[0].get("subscriptionId") === "string";
+  }
+  return false;
+}
 
 export async function POST(req: NextRequest) {
   const log = requestLogger(req, "stripe.webhook");
@@ -43,8 +61,9 @@ export async function POST(req: NextRequest) {
 
   log.info("received", { type: event.type, eventId: event.id, mode: event.livemode ? "live" : "test" });
 
-  // New path (BILLING_FULFIL_V2): event log + dispatcher (lib/server/billing/events).
-  if (billingFulfilV2()) {
+  // New path: event log + dispatcher (lib/server/billing/events). Subscription billing always uses it, whatever BILLING_FULFIL_V2 says:
+  // renewals, cancellations and failed payments need its idempotent, recorded handling, and the old path knows nothing of them.
+  if (billingFulfilV2() || (await isSubscriptionEvent(event))) {
     const result = await handleStripeEvent(event, log);
     return NextResponse.json(result.body, { status: result.status });
   }

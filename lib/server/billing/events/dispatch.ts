@@ -6,6 +6,7 @@ import { notifyAdmin } from "@/lib/server/notify/admin";
 import { sendCustomerNotice } from "@/lib/server/notify/customer";
 import { fulfilCheckoutSession, UnmatchedPayment } from "@/lib/server/billing/fulfil";
 import { getStripe } from "@/lib/server/billing/stripe";
+import { fulfilInvoice, fulfilSubscriptionSession, syncSubscription, UnmatchedInvoice } from "@/lib/server/billing/subscription";
 import { onChargeRefunded, onDisputeClosed, onDisputeCreated, onSessionNotPaid, type Outcome } from "./handlers";
 import type { Logger } from "@/lib/server/log";
 
@@ -45,6 +46,16 @@ export async function handleStripeEvent(
       // event fires when funds clear.
       case "checkout.session.async_payment_succeeded":
         return await onCheckoutSettled(event, log, now);
+      // Subscription billing: every paid invoice (the first and each renewal) adds one period of access; the subscription events keep
+      // "renews on / ends on" current; a failed renewal is told to the customer (Stripe keeps retrying on its own schedule).
+      case "invoice.paid":
+        return await onInvoicePaid(event, log, now);
+      case "invoice.payment_failed":
+        return await record(event, onInvoiceFailed(event), log, now);
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted":
+        return await record(event, await onSubscriptionChanged(event), log, now);
       case "charge.refunded":
         return await record(event, await onChargeRefunded(event, { db, stripe: getStripe(), now: now() }), log, now);
       case "charge.dispute.created":
@@ -110,40 +121,76 @@ async function alertOps(event: Stripe.Event, o: Outcome, log: Logger, now: () =>
 }
 
 async function onCheckoutSettled(event: Stripe.Event, log: Logger, now: () => number): Promise<DispatchResult> {
-  const db = getAdminDb();
   const session = event.data.object as Stripe.Checkout.Session;
+  const subscription = session.mode === "subscription";
+  return settle(event, log, now, session.id, async () => {
+    const result = subscription
+      ? await fulfilSubscriptionSession(session, { source: "webhook", now })
+      : await fulfilCheckoutSession(session, { source: "webhook", now });
+    return { state: result.state, uid: "uid" in result ? result.uid : null };
+  });
+}
+
+/** `invoice.paid`: a subscription invoice was paid, so the customer's access is extended by the period it covers. */
+async function onInvoicePaid(event: Stripe.Event, log: Logger, now: () => number): Promise<DispatchResult> {
+  const invoice = event.data.object as Stripe.Invoice;
+  return settle(event, log, now, invoice.id as string, async () => {
+    const result = await fulfilInvoice(invoice, { source: "webhook", now });
+    return { state: result.state, uid: "uid" in result ? result.uid : null };
+  });
+}
+
+/**
+ * Runs one fulfilment for a settled payment and records it. An unmatched payment answers 500 so Stripe retries for a day (the user may
+ * still be created), then is flagged for a person.
+ */
+async function settle(
+  event: Stripe.Event,
+  log: Logger,
+  now: () => number,
+  refId: string,
+  run: () => Promise<{ state: string; uid: string | null }>,
+): Promise<DispatchResult> {
+  const db = getAdminDb();
   try {
-    const result = await fulfilCheckoutSession(session, { source: "webhook", now });
-    log.info("fulfilment", { sessionId: session.id, state: result.state });
-    await markEvent(
-      db,
-      event.id,
-      "processed",
-      { sessionId: session.id, uid: "uid" in result ? result.uid : null, outcome: result.state },
-      now(),
-    );
+    const result = await run();
+    log.info("fulfilment", { refId, state: result.state });
+    await markEvent(db, event.id, "processed", { sessionId: refId, uid: result.uid, outcome: result.state }, now());
     return ok;
   } catch (err) {
-    if (!(err instanceof UnmatchedPayment)) throw err;
+    if (!(err instanceof UnmatchedPayment) && !(err instanceof UnmatchedInvoice)) throw err;
     const ageMs = now() - event.created * 1000;
     if (ageMs < UNMATCHED_RETRY_WINDOW_MS) {
       // 500 so Stripe retries: the user may still be created or e-mail-matched.
-      log.error("settled payment could not be matched to a user, will be retried", {
-        sessionId: session.id,
-        eventId: event.id,
-      });
-      await markEvent(db, event.id, "failed", { sessionId: session.id, error: "unmatched payment" }, now());
+      log.error("settled payment could not be matched to a user, will be retried", { refId, eventId: event.id });
+      await markEvent(db, event.id, "failed", { sessionId: refId, error: "unmatched payment" }, now());
       return { status: 500, body: { error: "Unmatched payment" } };
     }
-    log.error("settled payment still unmatched after retry window, needs manual review", {
-      sessionId: session.id,
-      eventId: event.id,
-    });
-    return record(
-      event,
-      { status: "needs_review", outcome: "unmatched_payment", sessionId: session.id, error: "no user could be matched after 24 h" },
-      log,
-      now,
-    );
+    log.error("settled payment still unmatched after retry window, needs manual review", { refId, eventId: event.id });
+    return record(event, { status: "needs_review", outcome: "unmatched_payment", sessionId: refId, error: "no user could be matched after 24 h" }, log, now);
   }
+}
+
+/**
+ * A renewal payment failed. Stripe retries it on its own schedule and the customer keeps their access until the paid period ends, so
+ * nothing changes here except telling them once (the first payment failing is shown on Stripe's own checkout page, so it is not mailed).
+ */
+function onInvoiceFailed(event: Stripe.Event): Outcome {
+  const invoice = event.data.object as Stripe.Invoice;
+  const uid = invoice.parent?.subscription_details?.metadata?.uid ?? null;
+  const renewal = invoice.billing_reason === "subscription_cycle";
+  return {
+    status: "processed",
+    outcome: "renewal_payment_failed",
+    sessionId: invoice.id,
+    uid,
+    ...(renewal && uid ? { notice: { kind: "payment_failed" as const, refId: invoice.id as string, amountMinor: invoice.amount_due, currency: invoice.currency } } : {}),
+  };
+}
+
+/** The subscription was created, changed (cancelled or resumed, a payment failing) or ended: mirror it on the user. */
+async function onSubscriptionChanged(event: Stripe.Event): Promise<Outcome> {
+  const sub = event.data.object as Stripe.Subscription;
+  const uid = await syncSubscription(sub);
+  return { status: "processed", outcome: uid ? `subscription_${sub.status}` : "subscription_unmatched", uid, sessionId: sub.id };
 }

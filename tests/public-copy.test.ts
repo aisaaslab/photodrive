@@ -26,9 +26,8 @@ describe("public copy follows decision D3", () => {
       const s = translations[lang].terms;
       expect(s.s7p3, lang).toContain(String(GRACE_DAYS));
       expect(s.s7p3.length, lang).toBeGreaterThan(200);
-      // payments: still says nothing renews automatically, and no longer claims a single annual payment or "12 months"
-      expect(`${s.s7p1} ${s.s7p2}`, lang).not.toMatch(/12 (months|maanden|Monate|meses|mesi|μήνες)|annual|jaarlijk|jährlich|anual|annuale|ετήσι/i);
-      expect(`${s.s7p1} ${s.s7p2}`, lang).toMatch(/30/);
+      // payments: a subscription that renews by itself (no longer a one-time payment for a fixed 30 or 365 days)
+      expect(`${s.s7p1} ${s.s7p2}`, lang).not.toMatch(/\b(30|365)\b/);
     }
   });
 
@@ -49,9 +48,13 @@ describe("public copy follows decision D3", () => {
     }
   });
 
-  it("the terms keep their promise that nothing renews automatically", () => {
-    expect(en.terms.s7p2).toMatch(/does NOT renew automatically/);
-    expect(en.terms.s7p2).toMatch(/no recurring charge/);
+  it("the terms say plainly that subscriptions renew automatically and can be cancelled, keeping access to the end of the paid period", () => {
+    expect(en.terms.s7p2).toMatch(/renew automatically/);
+    expect(en.terms.s7p2).not.toMatch(/does NOT renew|no recurring charge/);
+    expect(en.terms.s7p2).toMatch(/cancel renewal at any time/);
+    expect(en.terms.s7p2).toMatch(/keep access until the end of the period you have already paid for/);
+    // every language carries the same two promises, not just the English text
+    for (const lang of LANGUAGES) expect(translations[lang].terms.s7p2.length, lang).toBeGreaterThan(150);
   });
 
   it("the terms 'last updated' date is no longer March 2026", () => {

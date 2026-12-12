@@ -109,3 +109,39 @@ export function createFakeCustomers() {
   };
   return api;
 }
+
+/** A paid subscription invoice as Stripe sends it in `invoice.paid` (clover API: the subscription lives under `parent`). */
+export function invoiceFixture(over: Record<string, unknown> = {}, period: { start: number; end: number } = { start: 1_780_000_000, end: 1_782_592_000 }) {
+  return {
+    id: "in_test_1",
+    object: "invoice",
+    status: "paid",
+    total: 900,
+    amount_paid: 900,
+    amount_due: 900,
+    currency: "usd",
+    customer: "cus_test_1",
+    customer_email: "buyer@example.com",
+    billing_reason: "subscription_create",
+    number: "ABC-0001",
+    livemode: false,
+    parent: { type: "subscription_details", quote_details: null, subscription_details: { subscription: "sub_test_1", metadata: { uid: "u1", planId: "m", interval: "monthly" } } },
+    lines: { data: [{ id: "il_1", period, parent: { type: "subscription_item_details", subscription_item_details: { proration: false } } }] },
+    ...over,
+  };
+}
+
+/** A Stripe subscription (only what the app reads). */
+export function subscriptionFixture(over: Record<string, unknown> = {}) {
+  return {
+    id: "sub_test_1",
+    object: "subscription",
+    status: "active",
+    cancel_at_period_end: false,
+    cancel_at: null,
+    customer: "cus_test_1",
+    metadata: { uid: "u1", planId: "m", interval: "monthly" },
+    latest_invoice: "in_test_1",
+    ...over,
+  };
+}

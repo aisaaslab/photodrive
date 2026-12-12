@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { text } from "./common";
+import { PLAN_INTERVALS } from "@/lib/shared/billing-access";
 import { MAX_PRICE_MINOR, PLAN_CURRENCIES, toMinorUnits } from "@/lib/shared/plan-input";
 
 /** What the plan editor sends, and the only shape the admin plan routes accept (S8-03). `price` is in major units and becomes `priceCents` (minor units) here. */
 const Fields = z.object({
   name: text(80).min(1, "Plan name is required."),
   description: text(200).default(""),
-  interval: z.enum(["monthly", "yearly"], { error: "Choose monthly or yearly." }),
+  interval: z.enum(PLAN_INTERVALS, { error: "Choose how often the plan renews." }),
   currency: z.enum(PLAN_CURRENCIES, { error: "Choose one of the supported currencies." }).optional(),
   price: z.union([z.number(), z.string()]),
   features: z.array(text(120)).max(12, "At most 12 features.").default([]).transform((f) => f.filter(Boolean)),

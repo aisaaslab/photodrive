@@ -116,7 +116,8 @@ export function UserDrawer({ uid, plans, onClose, onChanged, onDeleted }: { uid:
               <h3 id="ud-access" className={h3}>Access</h3>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm mb-4">
                 <div><dt className="text-xs text-fg-muted">Plan</dt><dd className="text-fg">{row.planName ? `${row.planName}${row.planInterval ? ` (${row.planInterval})` : ""}` : "—"}</dd></div>
-                <div><dt className="text-xs text-fg-muted">Ends</dt><dd className="text-fg">{row.subscriptionExpiresAt ? (row.subscriptionExpiresAt > LIFETIME_FROM ? "Lifetime" : formatDate(row.subscriptionExpiresAt)) : "—"}</dd></div>
+                <div><dt className="text-xs text-fg-muted">Renewal</dt><dd className="text-fg" data-ui="user-renewal">{row.autoRenew === null ? "No subscription" : row.billingStatus === "past_due" ? "Payment failing" : row.autoRenew ? "Renews automatically" : "Switched off"}</dd></div>
+                <div><dt className="text-xs text-fg-muted">{row.autoRenew ? "Next payment" : "Ends"}</dt><dd className="text-fg">{row.subscriptionExpiresAt ? (row.subscriptionExpiresAt > LIFETIME_FROM ? "Lifetime" : formatDate(row.subscriptionExpiresAt)) : "—"}</dd></div>
                 <div><dt className="text-xs text-fg-muted">How they got access</dt><dd className="text-fg">{row.accessSource ? SOURCE_LABEL[row.accessSource] : "—"}{row.accessSource === "free_code" && row.promoCode ? <> · <span className="font-mono text-amber-300">{row.promoCode}</span></> : null}</dd></div>
                 <div><dt className="text-xs text-fg-muted">Last payment</dt><dd className="text-fg">{formatPaid(row.lastPaymentCents, row.lastPaymentCurrency)}</dd></div>
                 <div><dt className="text-xs text-fg-muted">Joined</dt><dd className="text-fg">{formatDate(row.createdAt)}</dd></div>

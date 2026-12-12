@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useLanguage } from "@/lib/i18n";
 import { formatMoney } from "@/lib/shared/money";
-import { PRICE_LOCALE, pricingView, tierDiscount, visibleTiers, type BillingMode, type PublicPlan } from "@/lib/shared/pricing";
+import { PRICE_LOCALE, intervalDiscount, pricingView, visibleTiers, type BillingMode, type PublicPlan } from "@/lib/shared/pricing";
+import { intervalText } from "@/lib/shared/plan-text";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -16,7 +17,7 @@ const fill = (text: string, pct: number) => text.replace("{pct}", String(pct));
 function PlanCard({ name, plan, highlight, savePct }: { name: string; plan: PublicPlan; highlight: boolean; savePct: number }) {
   const { t, lang } = useLanguage();
   const p = t.landing.pricing;
-  const yearly = plan.interval === "yearly";
+  const words = intervalText(t.plan, plan.interval);
   const price = formatMoney(plan.priceCents, plan.currency, PRICE_LOCALE[lang] ?? "en-US", { trimWholeNumbers: true });
   const features = plan.features.length > 0 ? plan.features : [t.pricing.f1, t.pricing.f2, t.pricing.f3, t.pricing.f4, t.pricing.f5, t.pricing.f6, t.pricing.f7];
   return (
@@ -28,10 +29,10 @@ function PlanCard({ name, plan, highlight, savePct }: { name: string; plan: Publ
       {plan.description && <p className="mt-3 text-sm text-fg-muted">{plan.description}</p>}
       <p className="mt-5 flex items-end gap-2">
         <span className="text-[56px] font-extrabold leading-none tracking-[-0.03em] text-fg sm:text-[64px]">{price}</span>
-        <span className="pb-1.5 text-[17px] text-fg-muted">{yearly ? p.perYear : p.perMonth}</span>
+        <span className="pb-1.5 text-[17px] text-fg-muted">{words.per}</span>
       </p>
       <p className="mt-5 min-h-11 text-[15px] leading-[22px] text-fg-muted">
-        {yearly ? p.access365 : p.access30}{yearly && savePct > 0 && ` ${fill(p.saveVs, savePct)}`}
+        {words.billed}{savePct > 0 && ` ${fill(p.saveVs, savePct)}`}
       </p>
       <Button
         href={`/subscribe?plan=${plan.id}`} size="lg" variant={highlight ? "primary" : "outline"}
@@ -59,7 +60,6 @@ export function PricingPlans({ plans }: { plans: PublicPlan[] }) {
   const view = pricingView(plans);
   const [mode, setMode] = useState<BillingMode>(view.defaultMode);
   const shown = visibleTiers(view, mode);
-  const badge = view.maxDiscount > 0 ? fill(view.discountsDiffer ? p.saveUpTo : p.save, view.maxDiscount) : null;
 
   if (view.tiers.length === 0) {
     const features = [t.pricing.f1, t.pricing.f2, t.pricing.f3, t.pricing.f4, t.pricing.f5, t.pricing.f6, t.pricing.f7];
@@ -84,20 +84,23 @@ export function PricingPlans({ plans }: { plans: PublicPlan[] }) {
     <div className="flex w-full flex-col items-center gap-10">
       {view.showToggle && (
         <div role="group" aria-label={p.toggleLabel} className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface p-[5px]">
-          {(["monthly", "yearly"] as const).map((m) => (
-            <button
-              key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-              className={cn("inline-flex h-10 items-center gap-2.5 rounded-pill px-6 text-[15px] font-bold transition-colors", mode === m ? "bg-accent text-canvas" : "text-fg-soft hover:text-fg", focusRing)}
-            >
-              {m === "monthly" ? p.monthly : p.yearly}
-              {m === "yearly" && badge && <span className={cn("rounded-pill px-2 py-0.5 text-xs font-bold", mode === "yearly" ? "bg-canvas text-accent" : "bg-accent-soft text-accent")}>{badge}</span>}
-            </button>
-          ))}
+          {view.intervals.map((m) => {
+            const pct = intervalDiscount(view, m);
+            return (
+              <button
+                key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+                className={cn("inline-flex h-10 items-center gap-2.5 rounded-pill px-5 text-[15px] font-bold transition-colors", mode === m ? "bg-accent text-canvas" : "text-fg-soft hover:text-fg", focusRing)}
+              >
+                {intervalText(t.plan, m).label}
+                {pct > 0 && <span className={cn("rounded-pill px-2 py-0.5 text-xs font-bold", mode === m ? "bg-canvas text-accent" : "bg-accent-soft text-accent")}>{fill(p.save, pct)}</span>}
+              </button>
+            );
+          })}
         </div>
       )}
       <div className={cn("grid w-full gap-7", cols)}>
         {shown.map(({ tier, plan }) => (
-          <PlanCard key={plan.id} name={plan.name} plan={plan} savePct={plan.interval === "yearly" ? tierDiscount(tier) : 0} highlight={tier.monthly?.highlight === true || tier.yearly?.highlight === true} />
+          <PlanCard key={plan.id} name={plan.name} plan={plan} savePct={intervalDiscount({ ...view, tiers: [tier] }, plan.interval)} highlight={Object.values(tier.plans).some((x) => x?.highlight === true)} />
         ))}
       </div>
     </div>

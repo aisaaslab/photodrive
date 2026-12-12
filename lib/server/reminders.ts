@@ -6,7 +6,6 @@ import { LOCALES } from "@/lib/i18n/languages";
 import { getSupportEmail } from "@/lib/site-settings";
 import { GRACE_DAYS, GRACE_MS } from "@/lib/gallery/availability";
 import { dueReminder, dueWindow, reminderKey, type ReminderKind } from "@/lib/shared/reminders";
-import { billingFulfilV2 } from "@/lib/server/billing/flags";
 import { lapseEnforced } from "@/lib/server/gallery-availability";
 import { renderReminder } from "@/lib/server/notify/reminder-templates";
 import { userLanguage } from "@/lib/server/user-language";
@@ -67,7 +66,7 @@ export async function runReminders(opts: {
   const now = opts.now ?? Date.now();
   const send = opts.send ?? sendEmail;
   const maxSends = opts.maxSends ?? MAX_SENDS_PER_RUN;
-  const earlyRenewal = opts.earlyRenewal ?? billingFulfilV2();
+  const earlyRenewal = opts.earlyRenewal ?? true; // every purchase stacks on the time left, so the renew link always works
   const run: ReminderRun = { mode, scanned: 0, due: 0, sent: 0, failed: 0, skippedNoEmail: 0, heldBackNoEarlyRenewal: 0, deferred: 0, planned: [] };
   if (mode === "off") return run;
 

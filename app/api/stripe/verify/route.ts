@@ -7,6 +7,7 @@ import { activateSubscription } from "@/lib/stripe/activate";
 import { requestLogger } from "@/lib/server/log";
 import { billingFulfilV2 } from "@/lib/server/billing/flags";
 import { fulfilCheckoutSession } from "@/lib/server/billing/fulfil";
+import { fulfilSubscriptionSession } from "@/lib/server/billing/subscription";
 
 /**
  * Client-side reconciliation for a completed Stripe Checkout session.
@@ -48,7 +49,8 @@ export const POST = route("stripe.verify.post", async (req: NextRequest) => {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
-  if (billingFulfilV2()) return verifyV2(req, session, decoded);
+  // A subscription session is always settled through the invoice pipeline, whatever BILLING_FULFIL_V2 says.
+  if (billingFulfilV2() || session.mode === "subscription") return verifyV2(req, session, decoded);
 
   if (!isSessionSettled(session)) {
     return NextResponse.json(
@@ -122,7 +124,9 @@ async function verifyV2(
   }
 
   try {
-    const result = await fulfilCheckoutSession(session, { source: "verify" });
+    const result = session.mode === "subscription"
+      ? await fulfilSubscriptionSession(session, { source: "verify" })
+      : await fulfilCheckoutSession(session, { source: "verify" });
     if (result.state === "pending") {
       return NextResponse.json({ state: "pending", paid: false, status: session.payment_status });
     }

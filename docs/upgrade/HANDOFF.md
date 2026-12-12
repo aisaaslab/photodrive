@@ -97,6 +97,10 @@ native review of draft translations, copy review (S3-13), measurements that need
 3. **S7 → S8 admin back office** (see sprint files), then **S9/S10** features, then **S11** release.
 4. Whenever the owner provides staging or test-mode access: S1-11, S2-10, S1-08 finishing, the R1/R2 gates.
 
+## 4a · Subscription billing (S12, added 2026-12-12 at the owner's request)
+
+Plans are now **recurring Stripe subscriptions** (monthly / quarterly / every 6 months / yearly, chosen by the admin per plan); the old "one-time payment, no auto-renewal" model is gone from checkout, the pricing copy, the FAQ and the Terms. Read **[`subscription-billing.md`](subscription-billing.md)**: how access is granted per paid invoice, what the customer sees, the decisions taken, and the **owner actions** (new webhook events, customer portal, rules deploy, a Stripe test-clock run) that must happen before it goes live. Any older text in this plan that says "one-time" or "no auto-renewal" is superseded by it.
+
 ## 4b · S7 admin back office: where it stands (2026-11-27)
 
 S7-01 (design) is superseded by D9; **S7 is complete**: S7-02 (roles by custom claim), S7-03 (audit log), S7-04 (overview from aggregation queries, one cached document, nightly cron), S7-05 (paged, searchable Users with a detail drawer) and S7-06 (Galleries list, switch off/on honoured by every public route) are done with tests (see `evidence/S7.md`). The next sprint is **S8** (`sprints/S08-admin-payments-support-and-release.md`: payments, support, plans and promo re-skin, settings, release of the admin). To add a second administrator the owner runs

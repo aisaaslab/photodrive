@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/ui/Logo";
-import { computeExpiry, isLifetime, periodMs } from "@/lib/shared/billing-access";
+import { INTERVAL_INFO, computeExpiry, isLifetime, periodMs, type PlanIntervalKey } from "@/lib/shared/billing-access";
+import { intervalText } from "@/lib/shared/plan-text";
 import { formatMoney } from "@/lib/shared/money";
 import { buildTiers, tierDiscount } from "@/lib/shared/pricing";
 
@@ -15,7 +16,7 @@ type PublicPlan = {
   id: string;
   name: string;
   description: string;
-  interval: "monthly" | "yearly";
+  interval: PlanIntervalKey;
   priceCents: number;
   currency: string;
   features: string[];
@@ -26,22 +27,6 @@ type PublicPlan = {
 export default function SubscribePage() {
   const { user, loading: authLoading } = useAuth();
   const { t, lang } = useLanguage();
-  const noAutoRenew = ({
-    el: "Εφάπαξ πληρωμή · χωρίς αυτόματη ανανέωση",
-    en: "One-time payment · no auto-renewal",
-    nl: "Eenmalige betaling · geen automatische verlenging",
-    de: "Einmalige Zahlung · keine automatische Verlängerung",
-    es: "Pago único · sin renovación automática",
-    it: "Pagamento unico · nessun rinnovo automatico",
-  } as Record<string, string>)[lang] ?? "One-time payment · no auto-renewal";
-  const perInterval = ({
-    el: { monthly: "/ μήνα", yearly: "/ χρόνο" },
-    en: { monthly: "/ month", yearly: "/ year" },
-    nl: { monthly: "/ maand", yearly: "/ jaar" },
-    de: { monthly: "/ Monat", yearly: "/ Jahr" },
-    es: { monthly: "/ mes", yearly: "/ año" },
-    it: { monthly: "/ mese", yearly: "/ anno" },
-  } as Record<string, Record<string, string>>)[lang] ?? { monthly: "/ month", yearly: "/ year" };
   const s = t.subscribe;
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -85,10 +70,10 @@ export default function SubscribePage() {
   useEffect(() => { loadPlans(); }, []);
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
-  // The yearly plan's saving against twelve monthly payments, for a monthly + yearly pair of the same offer (same rule as the landing page).
+  // A longer period's saving against paying the monthly price for every month it covers, for variants of the same offer (same rule as the landing page).
   const savings = new Map<string, number>();
   for (const tier of buildTiers(plans.map((p) => ({ ...p, sortOrder: p.sortOrder ?? 0 })))) {
-    if (tier.yearly) savings.set(tier.yearly.id, tierDiscount(tier));
+    for (const [iv, plan] of Object.entries(tier.plans)) if (plan) savings.set(plan.id, tierDiscount(tier, iv as PlanIntervalKey));
   }
 
   async function handleCheckout() {
@@ -113,10 +98,10 @@ export default function SubscribePage() {
       if (data.url) {
         window.location.href = data.url;
       } else if (data.alreadyPaid) {
-        // Legacy response (BILLING_FULFIL_V2 off only): a paid session already exists
-        // and the route activated it. The new checkout never returns this; remove
-        // together with the old path.
         router.replace("/dashboard/account");
+      } else if (data.code === "already_subscribed") {
+        // Already on a renewing subscription (for example in another tab): the place to change it is the billing page.
+        router.replace("/dashboard/billing");
       } else {
         setError(s.error);
       }
@@ -141,8 +126,13 @@ export default function SubscribePage() {
           // Admins and lifetime accounts have nothing to buy.
           const expiresAt = typeof data?.expiresAt === "number" ? data.expiresAt : 0;
           const nothingToBuy = data?.status === "admin" || isLifetime(expiresAt);
-          if (data?.isActive && (nothingToBuy || !data?.canRenewEarly)) {
+          if (data?.isActive && nothingToBuy) {
             router.replace("/dashboard");
+            return;
+          }
+          // Already subscribed and renewing: a second subscription would charge twice, so send them to manage the one they have.
+          if (data?.isActive && data?.autoRenew) {
+            router.replace("/dashboard/billing");
             return;
           }
           if (expiresAt > 0) setSub({ isActive: !!data?.isActive, expiresAt });
@@ -259,11 +249,11 @@ export default function SubscribePage() {
                       {plan.description && <p className="text-xs text-fg-muted mb-3">{plan.description}</p>}
                       <div className="flex items-end gap-1">
                         <span className="text-3xl font-bold text-fg">{formatPrice(plan)}</span>
-                        <span className="text-fg-muted text-xs mb-1">{perInterval[plan.interval]}</span>
+                        <span className="text-fg-muted text-xs mb-1">{intervalText(t.plan, plan.interval).per}</span>
                       </div>
                       <p className="mb-4 mt-1 min-h-4 text-xs text-fg-muted">
-                        {plan.interval === "yearly" && saving > 0
-                          ? s.perMonthEquivalent.replace("{price}", formatMoney(Math.round(plan.priceCents / 12), plan.currency, LOCALES[lang], { trimWholeNumbers: false }))
+                        {plan.interval !== "monthly" && saving > 0
+                          ? s.perMonthEquivalent.replace("{price}", formatMoney(Math.round(plan.priceCents / INTERVAL_INFO[plan.interval].months), plan.currency, LOCALES[lang], { trimWholeNumbers: false }))
                           : ""}
                       </p>
                       <ul className="space-y-2">
@@ -292,15 +282,13 @@ export default function SubscribePage() {
               <div className="text-center mb-5">
                 <div className="flex items-end justify-center gap-1">
                   <span className="text-4xl font-bold text-fg">{formatPrice(selectedPlan)}</span>
-                  <span className="text-fg-muted text-sm mb-1.5">{perInterval[selectedPlan.interval]}</span>
+                  <span className="text-fg-muted text-sm mb-1.5">{intervalText(t.plan, selectedPlan.interval).per}</span>
                 </div>
-                <p className="text-fg text-base font-medium mt-1">{selectedPlan.interval === "yearly" ? t.pricing.vatNote : t.pricing.vatNoteMonthly}</p>
-                {selectedPlan.interval === "yearly" && (
-                  <p className="flex items-center justify-center gap-1.5 text-fg-muted text-xs mt-2">
-                    <svg className="w-3.5 h-3.5 text-accent shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                    {noAutoRenew}
-                  </p>
-                )}
+                <p className="text-fg text-base font-medium mt-1">{intervalText(t.plan, selectedPlan.interval).label}</p>
+                <p className="flex items-center justify-center gap-1.5 text-fg-muted text-xs mt-2">
+                  <svg className="w-3.5 h-3.5 text-accent shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                  {intervalText(t.plan, selectedPlan.interval).billed}
+                </p>
               </div>
               <ul className="mb-5 space-y-2 border-t border-line pt-4">
                 {(selectedPlan.features.length > 0 ? selectedPlan.features : [t.pricing.f1, t.pricing.f2, t.pricing.f3, t.pricing.f4, t.pricing.f5, t.pricing.f6, t.pricing.f7]).map((f) => (

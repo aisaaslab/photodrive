@@ -60,19 +60,10 @@ describe("checkout asks Stripe for an invoice", () => {
     vi.spyOn(testAuth(), "verifyIdToken").mockResolvedValue({ uid: "u1", email: "u1@example.com" } as never);
   });
 
-  it("with the flag on: invoice_creation with the plan as description and the uid in the metadata", async () => {
-    await post();
-    expect(create.mock.calls[0][0].invoice_creation).toEqual({
-      enabled: true,
-      invoice_data: { description: expect.stringContaining("Monthly"), metadata: { uid: "u1", planId: "m", interval: "monthly", env: "staging" } },
-    });
-  });
-
-  it("with the flag off the live shop is unchanged: no invoice_creation", async () => {
-    vi.stubEnv("BILLING_FULFIL_V2", "");
-    vi.spyOn(getStripe().checkout.sessions, "list").mockResolvedValue({ data: [] } as never);
+  it("a subscription needs no invoice_creation: Stripe issues an invoice for every period by itself", async () => {
     await post();
     expect(create.mock.calls[0][0]).not.toHaveProperty("invoice_creation");
+    expect(create.mock.calls[0][0].mode).toBe("subscription");
   });
 });
 

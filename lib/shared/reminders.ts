@@ -8,7 +8,7 @@ import { DAY_MS, isLifetime } from "@/lib/shared/billing-access";
  *  - `expiring3`:  the plan ends in 3 days or less;
  *  - `lapsed`:     the plan ended in the last 3 days (a notice, not a chase: an account that lapsed long ago is never mailed).
  * Only the most urgent applicable message is due, so a missed run never sends two at once. Lifetime accounts, accounts an
- * administrator granted by hand (comped), and accounts with no recorded expiry get nothing.
+ * administrator granted by hand (comped), accounts whose subscription is set to renew by itself, and accounts with no recorded expiry get nothing.
  */
 export type ReminderKind = "expiring14" | "expiring3" | "lapsed";
 export const REMINDER_KINDS: readonly ReminderKind[] = ["expiring14", "expiring3", "lapsed"];
@@ -21,6 +21,8 @@ export const LAPSED_NOTICE_DAYS = 3;
 export type ReminderUser = {
   subscriptionExpiresAt?: unknown;
   compGranted?: unknown;
+  /** True while a Stripe subscription will charge again: such a customer is renewing by themselves, so nothing is sent. */
+  autoRenew?: unknown;
   remindersSent?: Record<string, unknown> | null;
 };
 
@@ -41,7 +43,7 @@ export function reminderKindFor(expiresAt: number, now: number): ReminderKind | 
 /** The reminder this user is due now, or null: nothing applies, the account is excluded, or that message was already sent. */
 export function dueReminder(user: ReminderUser, now: number): ReminderKind | null {
   const exp = user.subscriptionExpiresAt;
-  if (!validTime(exp) || isLifetime(exp) || user.compGranted === true) return null;
+  if (!validTime(exp) || isLifetime(exp) || user.compGranted === true || user.autoRenew === true) return null;
   const kind = reminderKindFor(exp, now);
   if (!kind) return null;
   return user.remindersSent && user.remindersSent[reminderKey(kind, exp)] ? null : kind;

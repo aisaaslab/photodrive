@@ -1,5 +1,6 @@
 "use client";
 
+import { intervalText } from "@/lib/shared/plan-text";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { planPhase } from "@/lib/gallery/availability";
 import { renewalNudgeDays } from "@/lib/shared/billing-state";
@@ -56,15 +57,16 @@ export default function DashboardPage() {
     try { localStorage.setItem("dashboard_sort", next); } catch {}
   }
   // Subscription summary for the header + renewal banner.
-  const [sub, setSub] = useState<{ daysLeft: number; expiresAt: number; planName: string | null; interval: string | null; lapse: { enforced: boolean; graceDays: number } } | null>(null);
+  const [sub, setSub] = useState<{ daysLeft: number; expiresAt: number; planName: string | null; interval: string | null; autoRenew: boolean; lapse: { enforced: boolean; graceDays: number } } | null>(null);
   const daysLeft = sub?.daysLeft ?? null;
   const isLifetime = !!sub && sub.expiresAt > 4102444800000;
   // A just-activated 30-day (monthly) plan is always "30 days left", so only
   // nudge it in its last week; longer plans get the nudge in the last 30 days.
   const nudgeWithinDays = renewalNudgeDays(sub?.interval);
-  const showRenewBanner = !!sub && !isLifetime && sub.daysLeft <= nudgeWithinDays;
+  // A subscription that renews by itself needs no "renew" banner; once renewal is switched off (or it is a one-off plan) the nudge applies.
+  const showRenewBanner = !!sub && !isLifetime && !sub.autoRenew && sub.daysLeft <= nudgeWithinDays;
   const planLabel = sub?.planName
-    || (sub?.interval === "monthly" ? t.dashboard.planMonthly : sub?.interval === "yearly" ? t.dashboard.planYearly : null);
+    || (sub?.interval ? intervalText(t.plan, sub.interval).label : null);
   const expiresLabel = sub
     ? new Date(sub.expiresAt).toLocaleDateString(LOCALES[lang], { day: "numeric", month: "short", year: "numeric" })
     : "";
@@ -130,6 +132,7 @@ export default function DashboardPage() {
                 expiresAt: data.expiresAt,
                 planName: typeof data.planName === "string" ? data.planName : null,
                 interval: typeof data.planInterval === "string" ? data.planInterval : null,
+                autoRenew: data.autoRenew === true,
                 lapse: { enforced: data.lapse?.enforced === true, graceDays: typeof data.lapse?.graceDays === "number" ? data.lapse.graceDays : 14 },
               });
             }

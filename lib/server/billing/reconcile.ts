@@ -2,6 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import type { Firestore } from "firebase-admin/firestore";
 import { fulfilCheckoutSession, UnmatchedPayment } from "./fulfil";
+import { fulfilInvoice, fulfilSubscriptionSession, UnmatchedInvoice } from "./subscription";
 import { isSessionSettled } from "./stripe";
 import { notifyAdmin } from "@/lib/server/notify/admin";
 import type { Logger } from "@/lib/server/log";
@@ -43,12 +44,15 @@ export async function reconcilePayments({
   log,
   now = Date.now,
   windowMs = RECONCILE_WINDOW_MS,
+  subscriptionsOnly = false,
 }: {
   db: Firestore;
-  stripe: Pick<Stripe, "checkout">;
+  stripe: Pick<Stripe, "checkout"> & Partial<Pick<Stripe, "invoices">>;
   log: Logger;
   now?: () => number;
   windowMs?: number;
+  /** Leave one-time purchases to the old fulfilment path (BILLING_FULFIL_V2 off); subscriptions always use this one. */
+  subscriptionsOnly?: boolean;
 }): Promise<ReconcileSummary> {
   const since = Math.floor((now() - windowMs) / 1000);
   const s: ReconcileSummary = {
@@ -63,6 +67,7 @@ export async function reconcilePayments({
     const res = await stripe.checkout.sessions.list({ created: { gte: since }, limit: 100, ...(after ? { starting_after: after } : {}) });
     for (const session of res.data) {
       if (session.status !== "complete") continue;
+      if (subscriptionsOnly && session.mode !== "subscription") continue;
       if (!session.metadata?.uid && !session.client_reference_id) {
         s.skippedForeign++;
         continue;
@@ -72,12 +77,15 @@ export async function reconcilePayments({
         continue;
       }
       s.checked++;
-      if ((await paymentsCol(db).doc(session.id).get()).exists) {
+      // A subscription session is recorded under its invoice's id (or, for a free code, its own), not always the session's.
+      const subscription = session.mode === "subscription";
+      const recordId = subscription && session.amount_total !== 0 ? (typeof session.invoice === "string" ? session.invoice : session.invoice?.id ?? session.id) : session.id;
+      if ((await paymentsCol(db).doc(recordId).get()).exists) {
         s.alreadyFulfilled++;
         continue;
       }
       try {
-        const r = await fulfilCheckoutSession(session, { source: "reconcile", now });
+        const r = subscription ? await fulfilSubscriptionSession(session, { source: "reconcile", now }) : await fulfilCheckoutSession(session, { source: "reconcile", now });
         if (r.state === "fulfilled") {
           s.healed++;
           problems.push(`healed ${session.id}`);
@@ -86,7 +94,7 @@ export async function reconcilePayments({
           s.alreadyFulfilled++; // a webhook finished it while we were looking
         }
       } catch (err) {
-        if (err instanceof UnmatchedPayment) {
+        if (err instanceof UnmatchedPayment || err instanceof UnmatchedInvoice) {
           s.unmatched++;
           problems.push(`unmatched ${session.id}`);
           log.error("reconcile: paid session cannot be matched to a user", { sessionId: session.id });
@@ -99,6 +107,44 @@ export async function reconcilePayments({
     }
     if (!res.has_more || res.data.length === 0) break;
     after = res.data[res.data.length - 1].id;
+  }
+
+  // Renewals have no Checkout Session: look at the paid subscription invoices of the window directly.
+  if (stripe.invoices) {
+    let afterInvoice: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const res = await stripe.invoices.list({ created: { gte: since }, status: "paid", limit: 100, ...(afterInvoice ? { starting_after: afterInvoice } : {}) });
+      for (const invoice of res.data) {
+        if (!invoice.parent?.subscription_details?.metadata?.uid || !(invoice.total > 0)) continue; // not ours, or free (handled with its session)
+        if (invoice.billing_reason === "subscription_create") continue; // the first invoice is reconciled with its Checkout Session above
+        s.checked++;
+        if ((await paymentsCol(db).doc(invoice.id as string).get()).exists) {
+          s.alreadyFulfilled++;
+          continue;
+        }
+        try {
+          const r = await fulfilInvoice(invoice, { source: "reconcile", now });
+          if (r.state === "fulfilled") {
+            s.healed++;
+            problems.push(`healed ${invoice.id}`);
+            log.error("reconcile healed a paid renewal the webhook missed", { invoiceId: invoice.id, uid: r.uid });
+          } else {
+            s.alreadyFulfilled++;
+          }
+        } catch (err) {
+          if (err instanceof UnmatchedInvoice) {
+            s.unmatched++;
+            problems.push(`unmatched ${invoice.id}`);
+          } else {
+            s.errors++;
+            problems.push(`error ${invoice.id}`);
+            log.error("reconcile: renewal fulfilment failed", { invoiceId: invoice.id, err });
+          }
+        }
+      }
+      if (!res.has_more || res.data.length === 0) break;
+      afterInvoice = res.data[res.data.length - 1].id;
+    }
   }
 
   // "Repeatedly > 0": one heal is normal (a webhook hiccup); the same on consecutive runs is not.

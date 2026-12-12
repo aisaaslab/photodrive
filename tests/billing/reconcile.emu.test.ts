@@ -167,15 +167,19 @@ describe("GET /api/cron/reconcile-payments", () => {
 
   it("does nothing while BILLING_FULFIL_V2 is off", async () => {
     vi.stubEnv("BILLING_FULFIL_V2", "0");
-    const spy = vi.spyOn(getStripe().checkout.sessions, "list");
+    // Subscriptions always use the new path, so the job still runs; it leaves one-time sessions to the old path.
+    vi.spyOn(getStripe().invoices, "list").mockResolvedValue({ data: [], has_more: false } as never);
+    vi.spyOn(getStripe().checkout.sessions, "list").mockResolvedValue({ data: [paid("cs_onetime")], has_more: false } as never);
     const res = await call("Bearer s3cr3t-value");
-    expect(await res.json()).toEqual({ skipped: "BILLING_FULFIL_V2 is off" });
-    expect(spy).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ checked: 0, healed: 0 });
+    expect(await payment("cs_onetime")).toBeUndefined();
   });
 
   it("runs with the right secret and returns the summary", async () => {
     await seedUser("u1");
     vi.spyOn(getStripe().checkout.sessions, "list").mockResolvedValue({ data: [paid("cs_route")], has_more: false } as never);
+    vi.spyOn(getStripe().invoices, "list").mockResolvedValue({ data: [], has_more: false } as never);
     const res = await call("Bearer s3cr3t-value");
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ checked: 1, healed: 1, windowHours: 48 });

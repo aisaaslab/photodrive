@@ -116,7 +116,7 @@ export default function AdminPromoCodesPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-fg" style={{ fontFamily: "var(--font-brand), sans-serif" }}>Promo codes</h1>
         <p className="text-sm text-fg-muted mt-1 max-w-2xl">
-          Choose how long a free (100%-off) code gives access. Create the code itself in Stripe, then add it here with its length. Without a rule, a free code gives the length of whichever plan the person picked (30 days for monthly, 365 days for yearly).
+          These rules only apply to older one-time purchases. For subscriptions, make the free period in Stripe: create a 100%-off coupon with duration &ldquo;once&rdquo; (e.g. on a monthly plan: one month free). The customer enters a card, the free period is granted, and the card is charged from the next renewal.
         </p>
       </div>
 

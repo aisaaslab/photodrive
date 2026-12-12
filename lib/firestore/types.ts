@@ -92,6 +92,15 @@ export interface UserDoc {
   planId?: string;
   planName?: string;
   planInterval?: PlanInterval;
+  /**
+   * Subscription billing (Stripe `mode: "subscription"`). `stripeSubscriptionId` is the customer's current subscription; `autoRenew` is
+   * true while Stripe will charge again at the end of the period (false once renewal is cancelled, or the subscription has ended);
+   * `billingStatus` is Stripe's own status (`active`, `past_due`, `canceled`, ...). Access itself is always `subscriptionExpiresAt`.
+   * Server-written only (firestore.rules).
+   */
+  stripeSubscriptionId?: string;
+  autoRenew?: boolean;
+  billingStatus?: string;
   // Preferred language (one of the six app languages), stored by PUT /api/user/language so the server can write
   // to the user in it (S2-13). Server-written only (firestore.rules); read it with userLanguage().
   language?: "el" | "en" | "nl" | "de" | "es" | "it";
@@ -99,7 +108,7 @@ export interface UserDoc {
 }
 
 /** Billing period of a payment plan. */
-export type PlanInterval = "monthly" | "yearly";
+export type PlanInterval = "monthly" | "quarterly" | "semiannual" | "yearly";
 
 /**
  * A payment plan managed in the admin back office.
@@ -152,6 +161,11 @@ export interface PaymentDoc {
   invoiceId?: string;
   planId: string | null;
   interval: PlanInterval | null;
+  /** A subscription payment (S12): `sessionId` then holds the Stripe invoice id this document is keyed by, and this the subscription. */
+  subscriptionId?: string;
+  invoiceNumber?: string | null;
+  /** Why Stripe issued the invoice: the first payment (`subscription_create`) or a renewal (`subscription_cycle`). */
+  billingReason?: string | null;
   source: "paid" | "free_code";
   promoCode?: string;
   accessDays?: number;

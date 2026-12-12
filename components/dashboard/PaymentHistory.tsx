@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { LOCALES, useLanguage } from "@/lib/i18n";
 import { formatMoney } from "@/lib/shared/money";
+import { intervalText } from "@/lib/shared/plan-text";
 
 /** One payment as GET /api/user/payments returns it. */
 export type Payment = {
@@ -17,7 +18,10 @@ export type Payment = {
   // Stripe issued an invoice for it (S4-06); purchases from before invoices were switched on have none.
   hasInvoice?: boolean;
   /** What it bought: the period, a free access code, and the date the access it gave ran to (absent on older payments). */
-  interval?: "monthly" | "yearly" | null;
+  interval?: "monthly" | "quarterly" | "semiannual" | "yearly" | null;
+  /** A subscription payment, and whether it was a renewal rather than the first payment. */
+  subscription?: boolean;
+  renewal?: boolean;
   freeCode?: boolean;
   accessUntil?: number | null;
 };
@@ -77,7 +81,9 @@ export function PaymentHistory({ payments }: { payments: Payment[] | null }) {
         <li key={p.sessionId} className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <div>
             <p className="text-sm text-fg font-medium">
-              {p.freeCode ? a.freeCodeAccess : p.interval === "monthly" ? a.monthlyAccess : p.interval === "yearly" ? a.annualAccess : a.annualLicense}
+              {p.freeCode ? a.freeCodeAccess
+                : p.subscription ? (p.renewal ? a.subscriptionRenewal : a.subscriptionFirst).replace("{period}", intervalText(t.plan, p.interval).label)
+                : p.interval === "monthly" ? a.monthlyAccess : p.interval === "yearly" ? a.annualAccess : a.annualLicense}
             </p>
             <p className="text-xs text-fg-muted">
               {p.activatedAt !== null ? formatDate(p.activatedAt, locale) : ""}

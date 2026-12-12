@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { PlanEditorModal, emptyDraft, type PlanDraft } from "@/components/admin/PlanEditorModal";
 import type { PlanDoc } from "@/lib/firestore/types";
+import { INTERVAL_INFO } from "@/lib/shared/billing-access";
 import { formatMoney } from "@/lib/shared/money";
 import { isPlanCurrency, toMajorString } from "@/lib/shared/plan-input";
 
@@ -77,11 +78,11 @@ export default function AdminPlansPage() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-semibold text-fg truncate">{p.name}</h3>
-          <p className="text-xs text-fg-muted mt-0.5">{p.interval === "monthly" ? "Monthly · 30 days of access" : "Yearly · 365 days of access"}</p>
+          <p className="text-xs text-fg-muted mt-0.5">{INTERVAL_INFO[p.interval].label} · charged {INTERVAL_INFO[p.interval].every}</p>
         </div>
         {p.highlight && <Badge>Most popular</Badge>}
       </div>
-      <p className="mt-4 flex items-baseline gap-1.5"><span data-ui="plan-price" className="text-3xl font-extrabold tracking-tight text-fg tabular-nums">{price(p)}</span><span className="text-sm text-fg-muted">/ {p.interval === "monthly" ? "month" : "year"} · {p.currency.toUpperCase()}</span></p>
+      <p className="mt-4 flex items-baseline gap-1.5"><span data-ui="plan-price" className="text-3xl font-extrabold tracking-tight text-fg tabular-nums">{price(p)}</span><span className="text-sm text-fg-muted">/ {INTERVAL_INFO[p.interval].per} · {p.currency.toUpperCase()}</span></p>
       {p.description && <p className="mt-2 text-sm text-fg-muted">{p.description}</p>}
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Badge tone={p.isPublic ? "success" : "neutral"}>{p.isPublic ? "Public" : "Private"}</Badge>
@@ -108,7 +109,7 @@ export default function AdminPlansPage() {
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-fg" style={{ fontFamily: "var(--font-brand), sans-serif" }}>Plans</h1>
-          <p className="text-sm text-fg-muted mt-1" data-ui="plans-summary">{onPage.length === 0 ? "Customers see no plan on the landing page." : `Customers see ${onPage.length} plan${onPage.length === 1 ? "" : "s"} on the landing page.`} Each plan is a one-time payment, priced in its own currency.</p>
+          <p className="text-sm text-fg-muted mt-1" data-ui="plans-summary">{onPage.length === 0 ? "Customers see no plan on the landing page." : `Customers see ${onPage.length} plan${onPage.length === 1 ? "" : "s"} on the landing page.`} Each plan is a subscription that renews automatically every billing period, priced in its own currency.</p>
         </div>
         <Button size="sm" onClick={() => setDraft({ ...emptyDraft })} data-ui="plan-new">New plan</Button>
       </div>
