@@ -3,7 +3,6 @@ import type Stripe from "stripe";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { getStripe, isSessionSettled } from "@/lib/server/billing/stripe";
-import { fulfilCheckoutSession } from "@/lib/server/billing/fulfil";
 import { computeExpiry, isPlanInterval, periodMs, stripeRecurring } from "@/lib/shared/billing-access";
 import type { FulfilSource, PaymentDoc, PlanInterval } from "@/lib/firestore/types";
 import { paymentsCol, plansCol, usersCol } from "@/lib/server/repos/collections";

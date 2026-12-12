@@ -14,7 +14,7 @@ vi.mock("@/lib/firebase/admin", async () => {
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { POST: renewal } = await import("@/app/api/user/subscription/renewal/route");
 const { getStripe } = await import("@/lib/server/billing/stripe");
-const { fulfilInvoice, fulfilSubscriptionSession, syncSubscription, applyPlanPrice } = await import("@/lib/server/billing/subscription");
+const { fulfilInvoice, syncSubscription, applyPlanPrice } = await import("@/lib/server/billing/subscription");
 const { reconcilePayments } = await import("@/lib/server/billing/reconcile");
 
 // Relative to the real clock: the webhook path stacks from Date.now(), so fixed dates would drift into the past.
@@ -31,7 +31,6 @@ const near = (actual: number, expected: number, ms = 120_000) => expect(Math.abs
 
 let sub: Record<string, unknown>;
 let retrieveSub: ReturnType<typeof vi.fn>;
-let invoicePayments: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
   await clearEmulators();
@@ -43,7 +42,7 @@ beforeEach(async () => {
   sub = subscriptionFixture();
   const stripe = getStripe();
   retrieveSub = vi.spyOn(stripe.subscriptions, "retrieve").mockImplementation((async () => sub) as never) as never;
-  invoicePayments = vi.spyOn(stripe.invoicePayments, "list").mockResolvedValue({ data: [{ payment: { type: "payment_intent", payment_intent: "pi_test_1" } }] } as never) as never;
+  vi.spyOn(stripe.invoicePayments, "list").mockResolvedValue({ data: [{ payment: { type: "payment_intent", payment_intent: "pi_test_1" } }] } as never);
   vi.spyOn(testAuth(), "verifyIdToken").mockResolvedValue({ uid: "u1", email: "u1@example.com" } as never);
   await seedPlan("m", { name: "Pro monthly", interval: "monthly", priceCents: 900, currency: "usd" });
   await seedUser("u1");
