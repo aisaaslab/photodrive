@@ -132,7 +132,7 @@ export function PlanEditorModal({ draft, plans, onClose, onSaved }: { draft: Pla
                 {errors.currency && <p className="text-sm text-danger">{errors.currency}</p>}
               </div>
               <Input label={`Price (${v.currency.toUpperCase()})`} id="plan-price" inputMode="decimal" value={v.price} onChange={(e) => set("price", e.target.value)} placeholder={v.currency === "jpy" ? "4800" : "99"} error={priceError || undefined}
-                hint={priceMinor !== null ? `Customers are charged ${formatMoney(priceMinor, v.currency, "en-US")} ${every} until they cancel. Changing the price later only affects new subscribers.` : undefined} />
+                hint={priceMinor !== null ? `Customers are charged ${formatMoney(priceMinor, v.currency, "en-US")} ${every} until they cancel. Changing the price later also applies to current subscribers, from their next payment.` : undefined} />
               <Input label="Sort order" id="plan-sort" type="number" value={v.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} placeholder="0" error={errors.sortOrder || undefined} hint="Lower comes first." />
             </div>
 

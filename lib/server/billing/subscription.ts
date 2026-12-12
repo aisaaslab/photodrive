@@ -4,7 +4,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { getStripe, isSessionSettled } from "@/lib/server/billing/stripe";
 import { fulfilCheckoutSession } from "@/lib/server/billing/fulfil";
-import { computeExpiry, isPlanInterval, periodMs } from "@/lib/shared/billing-access";
+import { computeExpiry, isPlanInterval, periodMs, stripeRecurring } from "@/lib/shared/billing-access";
 import type { FulfilSource, PaymentDoc, PlanInterval } from "@/lib/firestore/types";
 import { paymentsCol, plansCol, usersCol } from "@/lib/server/repos/collections";
 
@@ -32,7 +32,7 @@ export type InvoiceResult =
   | { state: "not_subscription"; invoiceId: string }
   /** Money not collected (yet): open, draft, void or uncollectible. No access change. */
   | { state: "pending"; invoiceId: string }
-  /** A zero-total invoice (a 100%-off code). Free codes are granted from the Checkout Session by `fulfilCheckoutSession`. */
+  /** A zero-total invoice with no service period (a trial): nothing to grant. A 100%-off invoice WITH a period is granted like a paid one. */
   | { state: "free"; invoiceId: string }
   | { state: "fulfilled"; invoiceId: string; uid: string; grantedMs: number; expiresAt: number }
   | { state: "already_fulfilled"; invoiceId: string; uid: string; expiresAt: number | null };
@@ -111,7 +111,10 @@ export async function fulfilInvoice(
   const subId = subscriptionIdOf(invoice);
   if (!subId) return { state: "not_subscription", invoiceId };
   if (invoice.status !== "paid") return { state: "pending", invoiceId };
-  if ((invoice.total ?? 0) === 0) return { state: "free", invoiceId };
+  const free = (invoice.total ?? 0) === 0;
+  // A 100%-off code (e.g. "first month free") makes the invoice free but still covers a period, which is granted; the card on file is
+  // charged from the next invoice. Without a period (a trial) there is nothing to grant yet.
+  if (free && !invoicePeriod(invoice)) return { state: "free", invoiceId };
 
   const sub = await stripe.subscriptions.retrieve(subId);
   const uid = forcedUid ?? (await resolveUid(invoice, sub));
@@ -155,7 +158,7 @@ export async function fulfilInvoice(
       {
         subscriptionStatus: "active",
         subscriptionExpiresAt: expiresAt,
-        subscriptionSource: "paid",
+        subscriptionSource: free ? "free_code" : "paid",
         promoCode: FieldValue.delete(),
         ...(planId ? { planId, planInterval: interval ?? "yearly", ...(planName ? { planName } : {}) } : {}),
         ...(customerId ? { stripeCustomerId: customerId } : {}),
@@ -178,7 +181,7 @@ export async function fulfilInvoice(
       billingReason: invoice.billing_reason ?? null,
       planId,
       interval,
-      source: "paid",
+      source: free ? "free_code" : "paid",
       activatedAt: at,
       status: "fulfilled",
       grantedMs,
@@ -214,23 +217,12 @@ export async function syncSubscription(sub: Stripe.Subscription, db: Firestore =
   });
 }
 
-/** After a free (100%-off) code: the code grants a fixed amount of access, so the subscription Stripe created must not start charging. */
-async function endFreeSubscription(stripe: Stripe, subId: string, uid: string, db: Firestore): Promise<void> {
-  try {
-    await stripe.subscriptions.cancel(subId);
-  } catch {
-    // Already cancelled, or Stripe is unreachable: the flags below still stop the app from showing a renewal.
-  }
-  await usersCol(db).doc(uid).set({ stripeSubscriptionId: subId, autoRenew: false, billingStatus: "canceled" }, { merge: true });
-}
-
 export type SubscriptionSessionResult =
   | { state: "pending"; sessionId: string }
-  | { state: "fulfilled" | "already_fulfilled" | "free"; sessionId: string; uid: string; expiresAt: number | null; grantedMs?: number };
+  | { state: "fulfilled" | "already_fulfilled"; sessionId: string; uid: string; expiresAt: number | null; grantedMs?: number };
 
 /**
- * A completed subscription Checkout Session: grant the first period from its invoice, or, for a free code, the code's access (and stop
- * the subscription from renewing). Used by the webhook, the success page and the reconciliation job; safe to repeat.
+ * A completed subscription Checkout Session: grant the first period from its invoice (free or paid). Used by the webhook, the success page and the reconciliation job; safe to repeat.
  */
 export async function fulfilSubscriptionSession(
   sessionOrId: Stripe.Checkout.Session | string,
@@ -241,13 +233,6 @@ export async function fulfilSubscriptionSession(
   if (!isSessionSettled(session)) return { state: "pending", sessionId: session.id };
 
   const subId = idOf(session.subscription);
-  if (session.amount_total === 0) {
-    const r = await fulfilCheckoutSession(session, opts);
-    if (r.state === "pending") return { state: "pending", sessionId: session.id };
-    if (subId && r.state === "fulfilled") await endFreeSubscription(stripe, subId, r.uid, getAdminDb());
-    return { state: "free", sessionId: session.id, uid: r.uid, expiresAt: r.expiresAt, ...(r.state === "fulfilled" ? { grantedMs: r.grantedMs } : {}) };
-  }
-
   let invoiceId = idOf(session.invoice as string | { id: string } | null | undefined);
   if (!invoiceId && subId) invoiceId = idOf((await stripe.subscriptions.retrieve(subId)).latest_invoice as string | { id: string } | null);
   if (!invoiceId) return { state: "pending", sessionId: session.id };
@@ -274,4 +259,40 @@ export async function setRenewal(uid: string, renew: boolean): Promise<{ ok: tru
     : await stripe.subscriptions.update(subId, { cancel_at_period_end: !renew });
   await syncSubscription(updated, db);
   return { ok: true, autoRenew: subscriptionRenews(updated), endsAt: (snap.data()?.subscriptionExpiresAt as number | undefined) ?? null };
+}
+
+export type PriceSync = { updated: number; skipped: number; failed: number };
+
+/**
+ * Push a plan's new price to everyone already subscribed to it. The new amount applies from each subscriber's NEXT invoice (no proration
+ * and no charge now). A plan whose currency or billing period changed is not pushed: Stripe cannot move a running subscription to another
+ * currency, and a period change would reset its billing date, so those subscribers keep what they signed up for (counted as skipped).
+ */
+export async function applyPlanPrice(plan: { id: string; priceCents: number; currency: string; interval: PlanInterval }): Promise<PriceSync> {
+  const stripe = getStripe();
+  const out: PriceSync = { updated: 0, skipped: 0, failed: 0 };
+  const want = stripeRecurring(plan.interval);
+  const currency = (plan.currency || "usd").toLowerCase();
+  for await (const sub of stripe.subscriptions.list({ status: "all", limit: 100 })) {
+    if (sub.metadata?.planId !== plan.id) continue;
+    if (!["active", "trialing", "past_due"].includes(sub.status) || sub.cancel_at_period_end) continue;
+    const item = sub.items.data[0];
+    const price = item?.price;
+    if (!item || !price || sub.items.data.length !== 1) { out.skipped++; continue; }
+    if (price.unit_amount === plan.priceCents) continue;
+    if (price.currency !== currency || price.recurring?.interval !== want.interval || price.recurring?.interval_count !== want.interval_count) {
+      out.skipped++;
+      continue;
+    }
+    try {
+      await stripe.subscriptions.update(sub.id, {
+        proration_behavior: "none",
+        items: [{ id: item.id, price_data: { currency, product: idOf(price.product) as string, unit_amount: plan.priceCents, recurring: want } }],
+      });
+      out.updated++;
+    } catch {
+      out.failed++;
+    }
+  }
+  return out;
 }

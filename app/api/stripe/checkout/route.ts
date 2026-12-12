@@ -90,7 +90,7 @@ export const POST = route("stripe.checkout.post", async (req: NextRequest) => {
             },
             unit_amount: plan.priceCents,
             // This is what makes it a subscription: Stripe charges again every period until it is cancelled. The price lives on the
-            // subscription, so changing the plan's price in the admin only affects people who subscribe afterwards.
+            // subscription, an admin price change is pushed to existing subscriptions by `applyPlanPrice`.
             recurring: stripeRecurring(plan.interval),
           },
           quantity: 1,
@@ -99,8 +99,9 @@ export const POST = route("stripe.checkout.post", async (req: NextRequest) => {
       client_reference_id: decoded.uid,
       metadata: meta,
       subscription_data: { metadata: meta },
-      // A 100%-off code needs no card; anything else collects one, which renewals will charge.
-      payment_method_collection: "if_required",
+      // Always collect a card, even when a 100%-off code makes the first invoice free: the code only covers the free period (for example
+      // "first month free") and the subscription then renews and charges this card.
+      payment_method_collection: "always",
       allow_promotion_codes: true,
       success_url: `${appUrl}/thank-you?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/subscribe`,

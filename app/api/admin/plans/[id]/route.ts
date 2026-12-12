@@ -4,6 +4,7 @@ import { writeAudit } from "@/lib/server/audit";
 import { badRequest, route } from "@/lib/server/http";
 import { plansCol } from "@/lib/server/repos/collections";
 import { expirePublicPlans } from "@/lib/server/public-plans";
+import { applyPlanPrice } from "@/lib/server/billing/subscription";
 import { PlanBody, PlanToggleBody } from "@/lib/shared/schemas/plans";
 
 const TOGGLES = ["isPublic", "active", "highlight"];
@@ -48,7 +49,17 @@ export const PATCH = route("admin.plans.patch", async (req: NextRequest, { param
   await docRef.update({ ...data, updatedAt: Date.now() });
   expirePublicPlans();
   await writeAudit({ actorUid: actor, action: "plan.update", targetType: "plan", targetId: id, before: existing.data(), after: { ...existing.data(), ...data } });
-  return NextResponse.json({ ok: true });
+
+  // A changed price also applies to people already subscribed to this plan, from their next invoice. Best-effort: the plan is saved either way.
+  let priceSync: Awaited<ReturnType<typeof applyPlanPrice>> | null = null;
+  if (data.priceCents !== existing.get("priceCents")) {
+    try {
+      priceSync = await applyPlanPrice({ id, priceCents: data.priceCents, currency: data.currency, interval: data.interval });
+    } catch {
+      priceSync = { updated: 0, skipped: 0, failed: -1 };
+    }
+  }
+  return NextResponse.json({ ok: true, ...(priceSync ? { priceSync } : {}) });
 });
 
 /** DELETE: remove a plan. Users already assigned keep their access and the plan name snapshot stored on their profile. */

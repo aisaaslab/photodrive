@@ -165,12 +165,12 @@ describe("checkout is a recurring subscription (S12)", () => {
     expect(params.subscription_data.metadata).toMatchObject({ uid: "u1", planId: "m", interval: "monthly" });
   });
 
-  it("is not a one-time payment: no invoice_creation, no pinned card, free codes need no card", async () => {
+  it("is not a one-time payment: no invoice_creation, no pinned card, a card is always collected", async () => {
     await seedUser("u1");
     await post({ planId: "m" });
     const params = create.mock.calls[0][0] as Record<string, unknown>;
     expect(params).not.toHaveProperty("invoice_creation");
-    expect(params.payment_method_collection).toBe("if_required");
+    expect(params.payment_method_collection).toBe("always");
     expect(params.allow_promotion_codes).toBe(true);
   });
 

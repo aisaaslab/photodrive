@@ -14,7 +14,7 @@ vi.mock("@/lib/firebase/admin", async () => {
 const { POST: webhook } = await import("@/app/api/stripe/webhook/route");
 const { POST: renewal } = await import("@/app/api/user/subscription/renewal/route");
 const { getStripe } = await import("@/lib/server/billing/stripe");
-const { fulfilInvoice, fulfilSubscriptionSession, syncSubscription } = await import("@/lib/server/billing/subscription");
+const { fulfilInvoice, fulfilSubscriptionSession, syncSubscription, applyPlanPrice } = await import("@/lib/server/billing/subscription");
 const { reconcilePayments } = await import("@/lib/server/billing/reconcile");
 
 // Relative to the real clock: the webhook path stacks from Date.now(), so fixed dates would drift into the past.
@@ -97,11 +97,12 @@ describe("a paid invoice grants the period it covers", () => {
     expect(await user()).toMatchObject({ planInterval: "quarterly", subscriptionExpiresAt: t(quarter.end) });
   });
 
-  it("does nothing for an invoice that is unpaid, is not a subscription's, or is a free one", async () => {
+  it("does nothing for an invoice that is unpaid, is not a subscription's, or is a trial", async () => {
     const opts = { source: "webhook" as const };
     expect((await fulfilInvoice(invoiceFixture({ status: "open" }) as never, opts)).state).toBe("pending");
     expect((await fulfilInvoice(invoiceFixture({ parent: null }) as never, opts)).state).toBe("not_subscription");
-    expect((await fulfilInvoice(invoiceFixture({ total: 0 }) as never, opts)).state).toBe("free");
+    // a zero invoice with no service period (a trial) has nothing to grant
+    expect((await fulfilInvoice(invoiceFixture({ total: 0, lines: { data: [] } }) as never, opts)).state).toBe("free");
     expect((await user()).subscriptionExpiresAt).toBeUndefined();
   });
 
@@ -192,15 +193,34 @@ describe("cancelling and ending", () => {
 });
 
 describe("a free (100%-off) code on a subscription", () => {
-  it("grants the code's access once and stops the subscription from renewing", async () => {
-    const cancel = vi.spyOn(getStripe().subscriptions, "cancel").mockResolvedValue({} as never);
-    vi.spyOn(getStripe().checkout.sessions, "retrieve").mockResolvedValue({ total_details: { breakdown: { discounts: [] } } } as never);
-    const session = sessionFixture("no_payment_required", { id: "cs_free_1", mode: "subscription", subscription: "sub_test_1", invoice: "in_free", metadata: { uid: "u1", planId: "m", interval: "monthly" } });
-    const r = await fulfilSubscriptionSession(session, { source: "webhook", now: () => t(PERIOD1.start) });
-    expect(r.state).toBe("free");
-    expect(cancel).toHaveBeenCalledWith("sub_test_1");
-    expect(await user()).toMatchObject({ subscriptionSource: "free_code", autoRenew: false, billingStatus: "canceled", stripeSubscriptionId: "sub_test_1" });
-    expect(await pay("cs_free_1")).toMatchObject({ source: "free_code" });
+  it("grants the free period, keeps the subscription renewing, and the next paid invoice stacks on it", async () => {
+    const free = invoiceFixture({ id: "in_free", total: 0, amount_paid: 0, amount_due: 0 }, PERIOD1);
+    const r = await fulfilInvoice(free as never, { source: "webhook", now: () => t(PERIOD1.start) });
+    expect(r.state).toBe("fulfilled");
+    expect(await user()).toMatchObject({ subscriptionSource: "free_code", autoRenew: true, stripeSubscriptionId: "sub_test_1", subscriptionExpiresAt: t(PERIOD1.end) });
+    expect(await pay("in_free")).toMatchObject({ source: "free_code", amountTotal: 0 });
+    // the first real charge, one period later, adds its period on top
+    await fulfilInvoice(invoiceFixture({ id: "in_test_2", billing_reason: "subscription_cycle" }, PERIOD2) as never, { source: "webhook", now: () => t(PERIOD1.end) });
+    expect(await user()).toMatchObject({ subscriptionSource: "paid", subscriptionExpiresAt: t(PERIOD1.end) + 30 * DAY_MS });
+  });
+});
+
+describe("a plan price change reaches current subscribers", () => {
+  it("updates matching subscriptions from the next invoice, skips other plans and changed currency/period", async () => {
+    const item = (amount: number, currency = "usd", interval = "month") => ({ id: "si_1", price: { unit_amount: amount, currency, product: "prod_1", recurring: { interval, interval_count: 1 } } });
+    const subs = [
+      { id: "sub_a", status: "active", cancel_at_period_end: false, metadata: { planId: "m" }, items: { data: [item(900)] } },
+      { id: "sub_b", status: "active", cancel_at_period_end: false, metadata: { planId: "other" }, items: { data: [item(900)] } },
+      { id: "sub_c", status: "active", cancel_at_period_end: false, metadata: { planId: "m" }, items: { data: [item(900, "eur")] } },
+      { id: "sub_d", status: "canceled", cancel_at_period_end: false, metadata: { planId: "m" }, items: { data: [item(900)] } },
+    ];
+    vi.spyOn(getStripe().subscriptions, "list").mockReturnValue((async function* () { yield* subs; })() as never);
+    const update = vi.spyOn(getStripe().subscriptions, "update").mockResolvedValue({} as never);
+    const r = await applyPlanPrice({ id: "m", priceCents: 1200, currency: "usd", interval: "monthly" });
+    expect(r).toEqual({ updated: 1, skipped: 1, failed: 0 });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0]).toBe("sub_a");
+    expect(update.mock.calls[0][1]).toMatchObject({ proration_behavior: "none", items: [{ id: "si_1", price_data: { unit_amount: 1200, product: "prod_1" } }] });
   });
 });
 

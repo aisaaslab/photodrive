@@ -11,7 +11,7 @@ A **plan** is now a Stripe **subscription**. The administrator creates plans in 
 | Event (Stripe) | What the app does | Code |
 |---|---|---|
 | `invoice.paid` (first payment **and** every renewal) | Adds the invoice's service period to `subscriptionExpiresAt` (stacking on any time left), records `payments/{invoiceId}`, links `stripeSubscriptionId`. | `fulfilInvoice` in `lib/server/billing/subscription.ts` |
-| `checkout.session.completed` (mode `subscription`) | Same, through the session's first invoice; or, for a 100%-off code, grants the code's access once and cancels the subscription so it never charges. | `fulfilSubscriptionSession` |
+| `checkout.session.completed` (mode `subscription`) | Same, through the session's first invoice; a 100%-off invoice grants its period like a paid one (source `free_code`); the card is charged from the next invoice. | `fulfilSubscriptionSession` |
 | `customer.subscription.created/updated/deleted` | Mirrors `autoRenew` and `billingStatus` on the user. **Never shortens access.** | `syncSubscription` |
 | `invoice.payment_failed` | Records it; e-mails the customer once if it was a renewal. Stripe retries by itself; access continues to the end of the paid period. | `onInvoiceFailed` in `events/dispatch.ts` |
 | `charge.refunded`, `charge.dispute.*` | Unchanged (D5): a full refund removes **that payment's** period only. | `events/handlers.ts` |
@@ -32,7 +32,8 @@ Subscription events **always** use the recorded, idempotent webhook path, whatev
 1. **Price lives on the subscription.** Plans use inline `price_data` (no Stripe Products/Prices to keep in sync). Editing a plan's price in Admin therefore changes it for **new** subscribers only; existing subscribers keep what they signed up at. Say so if you want existing subscribers moved.
 2. **Access = what Stripe invoiced, stacked.** Each paid invoice adds exactly its period (31-day months and leap years are exact). A customer with legacy one-time time left keeps it; the subscription stacks on top.
 3. **Failed renewal**: access continues to the paid period's end, then the existing grace/lapse rules (D3) apply while Stripe keeps retrying. The customer is told once and can fix the card in the portal.
-4. **Free codes (100% off)** still grant the code's fixed access (Admin → Promo codes) once and **do not** start a subscription. A *partial* discount code applies to the subscription as Stripe configures the coupon (`duration`: once / repeating / forever).
+4. **Free codes (100% off)** start a subscription too: the card is always collected, the free invoice grants its period, and the card is charged from the next invoice. The free length is the coupon's duration in Stripe (`once` = one billing period of the plan, e.g. one month on a monthly plan). The Promo codes rules page applies to old one-time purchases only.
+5. **Price edits** are pushed to current subscribers of the plan (next invoice, no proration) by `applyPlanPrice`; if the currency or billing period was changed they are skipped. A *partial* discount code applies to the subscription as Stripe configures the coupon (`duration`: once / repeating / forever).
 5. **Legacy one-time customers** are untouched: they keep their access until it ends, then subscribe like anyone else. They show "No subscription" in Admin → Users and get the old reminder e-mails.
 6. **Admin "assign plan"** (comp) is still a one-off grant of one period, not a subscription.
 7. Legal text: Terms §7 and the FAQ now say subscriptions renew automatically and can be cancelled with access kept to the end of the paid period. **Please have these reviewed** (and the native-speaker translations).
