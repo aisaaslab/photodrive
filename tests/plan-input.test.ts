@@ -71,7 +71,7 @@ describe("PlanBody", () => {
     expect(problems({ ...ok, name: "   " })).toEqual(["name: Plan name is required."]);
     expect(problems({ ...ok, price: "0" })).toEqual(["price: The price must be greater than zero."]);
     expect(problems({ ...ok, price: "12.345" })).toEqual(["price: USD allows at most 2 decimals."]);
-    expect(problems({ ...ok, interval: "weekly" })).toEqual(["interval: Choose monthly or yearly."]);
+    expect(problems({ ...ok, interval: "weekly" })).toEqual(["interval: Choose how often the plan renews."]);
     expect(problems({ ...ok, currency: "btc" })).toEqual(["currency: Choose one of the supported currencies."]);
     expect(problems({ ...ok, features: Array(13).fill("x") })).toEqual(["features: At most 12 features."]);
     expect(problems({ ...ok, sortOrder: 1.5 })).toEqual(["sortOrder: Sort order must be a whole number."]);

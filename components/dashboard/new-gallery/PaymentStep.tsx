@@ -2,16 +2,8 @@
 
 import { LOCALES, useLanguage } from "@/lib/i18n";
 import { formatMoney } from "@/lib/shared/money";
+import { intervalText } from "@/lib/shared/plan-text";
 import type { usePaymentPlans } from "./usePaymentPlans";
-
-const PER_INTERVAL: Record<string, Record<"monthly" | "yearly", string>> = {
-  el: { monthly: "/ μήνα", yearly: "/ χρόνο" },
-  en: { monthly: "/ month", yearly: "/ year" },
-  nl: { monthly: "/ maand", yearly: "/ jaar" },
-  de: { monthly: "/ Monat", yearly: "/ Jahr" },
-  es: { monthly: "/ mes", yearly: "/ año" },
-  it: { monthly: "/ mese", yearly: "/ anno" },
-};
 
 /** Shown in place of the form when creating a gallery needs a subscription: the public plans, what is included, and the buy button. */
 export function PaymentStep({
@@ -26,7 +18,6 @@ export function PaymentStep({
   const { t, lang } = useLanguage();
   const f = t.newGalleryForm;
   const { plans, plansLoaded, selectedPlanId, setSelectedPlanId, selectedPlan } = payment;
-  const perInterval = PER_INTERVAL[lang] ?? PER_INTERVAL.en;
   const features =
     selectedPlan && selectedPlan.features.length > 0
       ? selectedPlan.features
@@ -86,7 +77,7 @@ export function PaymentStep({
                   </span>
                   <span className="text-right shrink-0">
                     <span className="text-lg font-bold text-fg">{formatMoney(plan.priceCents, plan.currency, LOCALES[lang], { trimWholeNumbers: true })}</span>
-                    <span className="text-fg-muted text-xs ml-1">{perInterval[plan.interval]}</span>
+                    <span className="text-fg-muted text-xs ml-1">{intervalText(t.plan, plan.interval).per}</span>
                   </span>
                 </button>
               );

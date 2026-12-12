@@ -1,4 +1,7 @@
 import { minorUnitDigits } from "@/lib/shared/money";
+import { INTERVAL_INFO, isPlanInterval } from "@/lib/shared/billing-access";
+
+const INTERVAL_LABEL = (interval: string) => (isPlanInterval(interval) ? INTERVAL_INFO[interval].label.toLowerCase() : interval);
 
 /**
  * What a payment plan may be, and how a price typed by an administrator becomes the integer Stripe charges (S8-03). Pure: shared by the
@@ -76,10 +79,9 @@ export function planWarnings(
 
   if (name && draft.active && draft.isPublic) {
     const twin = everyoneElse.find((p) => live(p) && p.name.trim().toLowerCase() === name && p.interval === draft.interval);
-    if (twin) out.push({ level: "warn", text: `Another public plan is already called “${draft.name.trim()}” with ${draft.interval} billing. The pricing section pairs plans by name, so only one of them can show for each period. Give this one a different name.` });
-    const other = draft.interval === "monthly" ? "yearly" : "monthly";
-    const pair = everyoneElse.find((p) => live(p) && p.name.trim().toLowerCase() === name && p.interval === other);
-    if (pair && pair.currency !== draft.currency) out.push({ level: "warn", text: `Its ${other} counterpart is priced in ${pair.currency.toUpperCase()}, so the landing page cannot compare the two and shows no “save” percentage. Use the same currency for both.` });
+    if (twin) out.push({ level: "warn", text: `Another public plan is already called “${draft.name.trim()}” with ${INTERVAL_LABEL(draft.interval)} billing. The pricing section groups plans by name, so only one of them can show for each period. Give this one a different name.` });
+    const mismatched = everyoneElse.find((p) => live(p) && p.name.trim().toLowerCase() === name && p.interval !== draft.interval && p.currency !== draft.currency);
+    if (mismatched) out.push({ level: "warn", text: `Its ${INTERVAL_LABEL(mismatched.interval)} counterpart is priced in ${mismatched.currency.toUpperCase()}, so the landing page cannot compare the two and shows no “save” percentage. Use the same currency for both.` });
   }
 
   if (draft.priceMinor !== null && isPlanCurrency(draft.currency) && draft.priceMinor < STRIPE_MIN_MINOR[draft.currency]) {

@@ -28,13 +28,15 @@ service cloud.firestore {
       // Everything about access and billing, written only by the server. A user can edit their own profile (name, photo) but must never
       // be able to grant, extend or relabel their own access.
       //   subscriptionStatus, subscriptionExpiresAt, compGranted  — the access itself
-      //   stripeCustomerId                                        — links the account to Stripe
+      //   stripeCustomerId, stripeSubscriptionId                  — links the account to Stripe
+      //   autoRenew, billingStatus                                — whether the subscription renews, and Stripe's status for it
       //   planId, planName, planInterval                          — the plan label shown in the app and admin
       //   subscriptionSource, promoCode                           — how access was obtained (paid, free code, comp)
       //   remindersSent                                           — which renewal reminders were e-mailed
       //   language, languageUpdatedAt                             — written only by PUT /api/user/language, which validates it
       //                                                             against the six app languages
       return ['subscriptionStatus', 'subscriptionExpiresAt', 'compGranted', 'stripeCustomerId',
+              'stripeSubscriptionId', 'autoRenew', 'billingStatus',
               'planId', 'planName', 'planInterval', 'subscriptionSource', 'promoCode', 'remindersSent',
               'language', 'languageUpdatedAt'];
     }

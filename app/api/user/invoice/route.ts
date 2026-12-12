@@ -6,7 +6,7 @@ import { requestLogger } from "@/lib/server/log";
 import { paymentsCol } from "@/lib/server/repos/collections";
 
 /**
- * Link to the Stripe invoice for one of the signed-in user's own payments (S4-06). `?session=cs_...` names the payment (the id the
+ * Link to the Stripe invoice for one of the signed-in user's own payments (S4-06). `?session=cs_...` (or, for a subscription payment, `in_...`) names the payment (the id the
  * payments list returns). Only the owner of the payment gets an answer: anything else, including a payment that does not exist,
  * is the same 404. The invoice itself is Stripe's hosted page (it carries the PDF download), so nothing is stored or generated here.
  */
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   if (!limit.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: rateLimitHeaders(limit) });
 
   const sessionId = req.nextUrl.searchParams.get("session") ?? "";
-  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(sessionId)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  if (!/^(cs_(test|live)_|in_)[A-Za-z0-9]{10,200}$/.test(sessionId)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
   const notFound = () => NextResponse.json({ error: "No invoice for this payment" }, { status: 404 });
   const payment = (await paymentsCol().doc(sessionId).get()).data();

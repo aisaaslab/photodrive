@@ -8,6 +8,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { formatMoney } from "@/lib/shared/money";
 import { CURRENCY_NAME, PLAN_CURRENCIES, planWarnings, toMinorUnits, type PlanCurrency } from "@/lib/shared/plan-input";
+import { INTERVAL_INFO, PLAN_INTERVALS, type PlanIntervalKey } from "@/lib/shared/billing-access";
 import { PlanBody } from "@/lib/shared/schemas/plans";
 import type { PublicPlan } from "@/lib/shared/pricing";
 import type { PlanDoc } from "@/lib/firestore/types";
@@ -17,7 +18,7 @@ export type PlanDraft = {
   id?: string;
   name: string;
   description: string;
-  interval: "monthly" | "yearly";
+  interval: PlanIntervalKey;
   currency: PlanCurrency;
   /** In the currency's major units, as typed ("99", "99.90", "4800"). */
   price: string;
@@ -53,7 +54,7 @@ export function PlanEditorModal({ draft, plans, onClose, onSaved }: { draft: Pla
   const priceMinor = price.ok ? price.minor : null;
   const features = featuresText.split("\n").map((f) => f.trim()).filter(Boolean);
   const priceError = errors.price || (v.price.trim() !== "" && !price.ok ? price.error : "");
-  const days = v.interval === "monthly" ? "30 days" : "365 days";
+  const every = INTERVAL_INFO[v.interval].every;
 
   const warnings = useMemo(() => planWarnings({ id: v.id, name: v.name, interval: v.interval, currency: v.currency, priceMinor, isPublic: v.isPublic, active: v.active }, plans), [v, priceMinor, plans]);
 
@@ -104,7 +105,7 @@ export function PlanEditorModal({ draft, plans, onClose, onSaved }: { draft: Pla
     <Modal onClose={onClose} ariaLabel={isEdit ? "Edit plan" : "New plan"} className="w-full max-w-6xl max-h-[92vh] overflow-y-auto bg-canvas border border-line rounded-card shadow-2xl p-5 sm:p-7">
       <div data-ui="plan-editor">
         <h2 className="text-lg font-bold text-fg" style={{ fontFamily: "var(--font-brand), sans-serif" }}>{isEdit ? "Edit plan" : "New plan"}</h2>
-        <p className="text-sm text-fg-muted mt-1 mb-6">A plan is a one-time payment for a period of access. Nothing renews automatically.</p>
+        <p className="text-sm text-fg-muted mt-1 mb-6">A plan is a subscription: customers are charged automatically at the end of every billing period, and keep access while they stay subscribed. They can cancel renewal at any time and keep what they have paid for.</p>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-5" noValidate>
@@ -113,9 +114,9 @@ export function PlanEditorModal({ draft, plans, onClose, onSaved }: { draft: Pla
               <div className="flex flex-col gap-1.5">
                 <span id="plan-interval-label" className="text-sm font-semibold text-fg">Billing period</span>
                 <div role="radiogroup" aria-labelledby="plan-interval-label" className="grid grid-cols-2 gap-2">
-                  {(["monthly", "yearly"] as const).map((iv) => (
+                  {PLAN_INTERVALS.map((iv) => (
                     <button key={iv} type="button" role="radio" aria-checked={v.interval === iv} onClick={() => set("interval", iv)}
-                      className={`h-12 rounded-tile border text-[15px] font-semibold transition-colors ${v.interval === iv ? "border-accent bg-accent text-canvas" : "border-line bg-surface-2 text-fg-soft hover:text-fg"}`}>{iv === "monthly" ? "Monthly" : "Yearly"}</button>
+                      className={`h-12 rounded-tile border text-[15px] font-semibold transition-colors ${v.interval === iv ? "border-accent bg-accent text-canvas" : "border-line bg-surface-2 text-fg-soft hover:text-fg"}`}>{INTERVAL_INFO[iv].label}</button>
                   ))}
                 </div>
                 {errors.interval && <p className="text-sm text-danger">{errors.interval}</p>}
@@ -131,7 +132,7 @@ export function PlanEditorModal({ draft, plans, onClose, onSaved }: { draft: Pla
                 {errors.currency && <p className="text-sm text-danger">{errors.currency}</p>}
               </div>
               <Input label={`Price (${v.currency.toUpperCase()})`} id="plan-price" inputMode="decimal" value={v.price} onChange={(e) => set("price", e.target.value)} placeholder={v.currency === "jpy" ? "4800" : "99"} error={priceError || undefined}
-                hint={priceMinor !== null ? `Customers pay ${formatMoney(priceMinor, v.currency, "en-US")} once for ${days} of access.` : undefined} />
+                hint={priceMinor !== null ? `Customers are charged ${formatMoney(priceMinor, v.currency, "en-US")} ${every} until they cancel. Changing the price later only affects new subscribers.` : undefined} />
               <Input label="Sort order" id="plan-sort" type="number" value={v.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} placeholder="0" error={errors.sortOrder || undefined} hint="Lower comes first." />
             </div>
 

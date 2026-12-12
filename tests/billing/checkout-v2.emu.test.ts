@@ -128,15 +128,71 @@ describe("checkout misconfiguration (S1-10)", () => {
   });
 });
 
-describe("checkout (flag off) is unchanged", () => {
-  it("sends no client_reference_id, no env and no idempotency key", async () => {
+describe("checkout creates a subscription, whatever BILLING_FULFIL_V2 says", () => {
+  it("with the flag off it is still a subscription, tied to the user and idempotent", async () => {
     vi.stubEnv("BILLING_FULFIL_V2", "0");
-    list.mockResolvedValue({ data: [] });
     await post({ planId: "m" });
-    const [params, options] = create.mock.calls[0] as [Record<string, unknown>, unknown];
-    expect(params.client_reference_id).toBeUndefined();
-    expect(params.metadata).toEqual({ uid: "u1", planId: "m", interval: "monthly" });
-    expect(options).toBeUndefined();
-    expect(list).toHaveBeenCalledTimes(1);
+    const [params, options] = create.mock.calls[0] as [Record<string, unknown>, { idempotencyKey: string }];
+    expect(params.mode).toBe("subscription");
+    expect(params.client_reference_id).toBe("u1");
+    expect(options.idempotencyKey).toMatch(/^checkout:u1:m:\d+$/);
+  });
+});
+
+describe("checkout is a recurring subscription (S12)", () => {
+  type Line = { price_data: { currency: string; unit_amount: number; recurring: { interval: string; interval_count: number } } };
+  const lineOf = () => ((create.mock.calls[0][0] as { line_items: Line[] }).line_items[0]).price_data;
+
+  it.each([
+    ["monthly", "month", 1],
+    ["quarterly", "month", 3],
+    ["semiannual", "month", 6],
+    ["yearly", "year", 1],
+  ] as const)("a %s plan recurs every %s x%i, at the plan's price and currency", async (interval, unit, count) => {
+    await seedUser("u1");
+    await seedPlan("p", { name: "P", interval, priceCents: 4900, currency: "eur" });
+    await post({ planId: "p" });
+    const params = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(params.mode).toBe("subscription");
+    expect(lineOf()).toMatchObject({ currency: "eur", unit_amount: 4900, recurring: { interval: unit, interval_count: count } });
+  });
+
+  it("copies the user and plan onto the subscription, so every renewal invoice can be traced", async () => {
+    await seedUser("u1");
+    await post({ planId: "m" });
+    const params = create.mock.calls[0][0] as { metadata: object; subscription_data: { metadata: object } };
+    expect(params.subscription_data.metadata).toEqual(params.metadata);
+    expect(params.subscription_data.metadata).toMatchObject({ uid: "u1", planId: "m", interval: "monthly" });
+  });
+
+  it("is not a one-time payment: no invoice_creation, no pinned card, free codes need no card", async () => {
+    await seedUser("u1");
+    await post({ planId: "m" });
+    const params = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(params).not.toHaveProperty("invoice_creation");
+    expect(params.payment_method_collection).toBe("if_required");
+    expect(params.allow_promotion_codes).toBe(true);
+  });
+
+  it("refuses a second subscription while one is still renewing (it would charge twice)", async () => {
+    await seedUser("u1", { stripeSubscriptionId: "sub_1", autoRenew: true });
+    vi.spyOn(getStripe().subscriptions, "retrieve").mockResolvedValue({ id: "sub_1", status: "active", cancel_at_period_end: false, cancel_at: null } as never);
+    const res = await post({ planId: "m" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "already_subscribed" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("asks Stripe rather than trusting its own copy: a subscription that has ended no longer blocks, even if the copy says it renews", async () => {
+    await seedUser("u1", { stripeSubscriptionId: "sub_1", autoRenew: true });
+    vi.spyOn(getStripe().subscriptions, "retrieve").mockResolvedValue({ id: "sub_1", status: "canceled", cancel_at_period_end: false, cancel_at: null } as never);
+    expect((await post({ planId: "m" })).status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a customer who has switched renewal off subscribe again (to change plan); their paid time carries over", async () => {
+    await seedUser("u1", { stripeSubscriptionId: "sub_1", autoRenew: false });
+    vi.spyOn(getStripe().subscriptions, "retrieve").mockResolvedValue({ id: "sub_1", status: "active", cancel_at_period_end: true, cancel_at: null } as never);
+    expect((await post({ planId: "m" })).status).toBe(200);
   });
 });

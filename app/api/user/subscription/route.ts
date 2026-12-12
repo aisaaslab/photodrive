@@ -4,7 +4,6 @@ import { GRACE_DAYS } from "@/lib/gallery/availability";
 import { lapseEnforced } from "@/lib/server/gallery-availability";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminToken, requireUser } from "@/lib/server/auth";
-import { billingFulfilV2 } from "@/lib/server/billing/flags";
 import { usersCol } from "@/lib/server/repos/collections";
 
 export const GET = route("user.subscription.get", async (req: NextRequest) => {
@@ -36,9 +35,13 @@ export const GET = route("user.subscription.get", async (req: NextRequest) => {
     comped: data?.compGranted === true,
     source: data?.subscriptionSource === "paid" || data?.subscriptionSource === "free_code" ? data.subscriptionSource : null,
     reminders: reminderMode() === "send",
-    // True once purchases made while active extend the subscription (BILLING_FULFIL_V2).
-    // Until then the subscribe page keeps sending active users to the dashboard.
-    canRenewEarly: billingFulfilV2(),
+    // Purchases made while active stack on top of the time left (every paid invoice is fulfilled the same way).
+    canRenewEarly: true,
+    // Subscription billing: is a renewal coming (autoRenew), is a payment failing (billingStatus past_due), and may the customer manage
+    // a Stripe subscription at all (a comped or legacy one-time account has none).
+    hasSubscription: typeof data?.stripeSubscriptionId === "string",
+    autoRenew: data?.autoRenew === true,
+    billingStatus: typeof data?.billingStatus === "string" ? data.billingStatus : null,
     planName: typeof data?.planName === "string" ? data.planName : null,
     planInterval: typeof data?.planInterval === "string" ? data.planInterval : null,
   });

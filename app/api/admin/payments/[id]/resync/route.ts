@@ -4,6 +4,8 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmin } from "@/lib/server/auth";
 import { writeAudit } from "@/lib/server/audit";
 import { fulfilCheckoutSession, UnmatchedPayment } from "@/lib/server/billing/fulfil";
+import { fulfilInvoice, fulfilSubscriptionSession, UnmatchedInvoice } from "@/lib/server/billing/subscription";
+import { getStripe } from "@/lib/server/billing/stripe";
 import { StripeConfigError } from "@/lib/server/billing/stripe";
 import { parseJson, route } from "@/lib/server/http";
 import { requestLogger } from "@/lib/server/log";
@@ -11,7 +13,31 @@ import { paymentsCol, stripeEventsCol, usersCol } from "@/lib/server/repos/colle
 import { ASSIGNABLE_OUTCOMES } from "@/lib/shared/admin-payments";
 
 const Body = z.object({ uid: z.string().min(1).max(128).optional(), note: z.string().trim().max(300).optional() });
-const SESSION_ID = /^cs_[A-Za-z0-9_]{4,200}$/;
+const SESSION_ID = /^(cs|in)_[A-Za-z0-9_]{4,200}$/;
+
+type Synced =
+  | { state: "pending" }
+  | { state: "fulfilled"; uid: string; expiresAt: number; grantedMs: number }
+  | { state: "already_fulfilled"; uid: string; expiresAt: number | null };
+
+/**
+ * One id, whatever it names: a subscription invoice (in_...), a Checkout Session for a subscription (settled through its invoice, or as a
+ * free code), or an ordinary one-time Checkout Session. Reduced to the three outcomes this screen understands.
+ */
+async function resync(id: string, opts: { source: "admin"; uid?: string }): Promise<Synced> {
+  if (id.startsWith("in_")) {
+    const r = await fulfilInvoice(id, opts);
+    return r.state === "fulfilled" || r.state === "already_fulfilled" ? r : { state: "pending" };
+  }
+  const session = await getStripe().checkout.sessions.retrieve(id);
+  if (session.mode === "subscription") {
+    const r = await fulfilSubscriptionSession(session, opts);
+    if (r.state === "pending") return { state: "pending" };
+    if (r.state === "fulfilled") return { state: "fulfilled", uid: r.uid, expiresAt: r.expiresAt ?? 0, grantedMs: r.grantedMs ?? 0 };
+    return { state: "already_fulfilled", uid: r.uid, expiresAt: r.expiresAt };
+  }
+  return fulfilCheckoutSession(session, opts);
+}
 
 /**
  * Admin-only: re-sync one Checkout Session with Stripe (S8-01). Asks Stripe for the session and, if it was paid, makes sure the customer
@@ -25,7 +51,7 @@ export const POST = route("admin.payments.resync", async (req: NextRequest, { pa
   const log = requestLogger(req, "admin.payments.resync");
 
   const { id } = await params;
-  if (!SESSION_ID.test(id)) return NextResponse.json({ error: "That is not a Checkout Session id" }, { status: 400 });
+  if (!SESSION_ID.test(id)) return NextResponse.json({ error: "That is not a Checkout Session or invoice id" }, { status: 400 });
   const body = await parseJson(req, Body);
   if (!body.ok) return body.response;
   const { uid: chosenUid, note } = body.data;
@@ -41,7 +67,7 @@ export const POST = route("admin.payments.resync", async (req: NextRequest, { pa
     writeAudit({ actorUid: admin.user.uid, action: "payment.resync", targetType: "payment", targetId: id, before: { paymentRecorded: before.exists, uid: before.get("uid") ?? null }, after, ...(note && { note }) });
 
   try {
-    const r = await fulfilCheckoutSession(id, { source: "admin", ...(chosenUid ? { uid: chosenUid } : {}) });
+    const r = await resync(id, { source: "admin", ...(chosenUid ? { uid: chosenUid } : {}) });
     await audit({ state: r.state, ...(r.state !== "pending" ? { uid: r.uid, expiresAt: r.expiresAt } : {}), ...(r.state === "fulfilled" ? { grantedDays: Math.round(r.grantedMs / 86_400_000) } : {}) });
 
     if (r.state === "pending") {
@@ -60,7 +86,7 @@ export const POST = route("admin.payments.resync", async (req: NextRequest, { pa
       // Asked to credit someone, but the session had already been credited to another customer: nothing was changed.
       ...(chosenUid && r.uid !== chosenUid ? { creditedToOther: true } : {}), closedEvents: closable.length });
   } catch (err) {
-    if (err instanceof UnmatchedPayment) {
+    if (err instanceof UnmatchedPayment || err instanceof UnmatchedInvoice) {
       await audit({ state: "unmatched" });
       return NextResponse.json({ ok: false, state: "unmatched", error: "Stripe says this was paid, but it cannot be matched to a customer. Choose the customer to credit." }, { status: 422 });
     }

@@ -23,11 +23,11 @@ export async function GET(req: NextRequest) {
   }
   if (!ok) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Until the new payment path is on, the old path owns fulfilment; do not run beside it.
-  if (!billingFulfilV2()) return NextResponse.json({ skipped: "BILLING_FULFIL_V2 is off" });
+  // Until the new payment path is on, the old path owns one-time purchases; subscriptions always use the new one, so those are still checked.
+  const subscriptionsOnly = !billingFulfilV2();
 
   try {
-    const summary = await reconcilePayments({ db: getAdminDb(), stripe: getStripe(), log });
+    const summary = await reconcilePayments({ db: getAdminDb(), stripe: getStripe(), log, subscriptionsOnly });
     log.info("reconcile finished", { ...summary });
     return NextResponse.json(summary);
   } catch (err) {

@@ -6,7 +6,7 @@ export type PublicPlan = {
   id: string;
   name: string;
   description: string;
-  interval: "monthly" | "yearly";
+  interval: "monthly" | "quarterly" | "semiannual" | "yearly";
   priceCents: number;
   currency: string;
   features: string[];

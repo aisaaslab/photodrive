@@ -21,6 +21,8 @@ export type BillingStateInput = {
   /** Granted by an administrator rather than bought. */
   comped?: boolean;
   interval?: string | null;
+  /** The customer has a Stripe subscription that will charge again by itself: nothing to renew, so no "renew now" nudge. */
+  autoRenew?: boolean;
   /** Whether a lapsed plan really takes galleries offline after the grace period (GALLERY_LAPSE_ENFORCE). */
   lapseEnforced: boolean;
   now: number;
@@ -35,6 +37,9 @@ export type BillingSummary = {
   /** True when the galleries are hidden from visitors because of the plan (lapsed with enforcement on). */
   galleriesOffline: boolean;
 };
+
+/** How long after a renewing subscription's period end the payment may still be on its way (Stripe invoices about an hour late, and retries failed charges on its own). */
+const RENEWAL_GAP_MS = 36 * 60 * 60 * 1000;
 
 /** How close to the end a running plan must be before it counts as "expiring": the last week of a monthly plan, the last month otherwise. */
 export const renewalNudgeDays = (interval: string | null | undefined) => (interval === "monthly" ? 7 : 30);
@@ -51,8 +56,11 @@ export function billingSummary(input: BillingStateInput): BillingSummary {
   if (exp > now) {
     const daysLeft = Math.ceil((exp - now) / DAY_MS);
     if (input.comped) return out("comped", { daysLeft });
-    return out(daysLeft <= renewalNudgeDays(input.interval) ? "expiring" : "active", { daysLeft });
+    return out(daysLeft <= renewalNudgeDays(input.interval) && !input.autoRenew ? "expiring" : "active", { daysLeft });
   }
+
+  // A renewing subscription's period has just ended: Stripe charges a short while after, so it is still "active", not lapsed.
+  if (input.autoRenew && now - exp <= RENEWAL_GAP_MS) return out("active", { daysLeft: 0 });
 
   if (input.lapseEnforced) {
     const p = planPhase({ expiresAt: exp }, now);

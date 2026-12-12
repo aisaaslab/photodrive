@@ -22,8 +22,30 @@ export function isLifetime(expiresAt: number | null | undefined): boolean {
   return typeof expiresAt === "number" && expiresAt >= LIFETIME_FROM;
 }
 
-export function periodMs(interval: "monthly" | "yearly" | null | undefined): number {
-  return interval === "monthly" ? MONTH_MS : YEAR_MS;
+/**
+ * Billing periods an administrator can offer. `months` is what Stripe is told (`recurring.interval_count` months, or 12 for a year);
+ * `days` is the access length used where no Stripe period is at hand (an administrator assigning a plan by hand, the legacy one-time
+ * checkout, a payment recorded before subscriptions). Real subscription payments use the exact period Stripe invoiced instead.
+ */
+export const PLAN_INTERVALS = ["monthly", "quarterly", "semiannual", "yearly"] as const;
+export type PlanIntervalKey = (typeof PLAN_INTERVALS)[number];
+
+export const INTERVAL_INFO: Record<PlanIntervalKey, { months: number; days: number; label: string; every: string; per: string }> = {
+  monthly: { months: 1, days: 30, label: "Monthly", every: "every month", per: "month" },
+  quarterly: { months: 3, days: 91, label: "Quarterly", every: "every 3 months", per: "quarter" },
+  semiannual: { months: 6, days: 182, label: "Every 6 months", every: "every 6 months", per: "6 months" },
+  yearly: { months: 12, days: 365, label: "Yearly", every: "every year", per: "year" },
+};
+
+export const isPlanInterval = (v: unknown): v is PlanIntervalKey => typeof v === "string" && (PLAN_INTERVALS as readonly string[]).includes(v);
+
+/** Stripe's `recurring` for an interval: yearly is `year`/1 so the customer's statements say "year", the rest are whole months. */
+export function stripeRecurring(interval: PlanIntervalKey): { interval: "month" | "year"; interval_count: number } {
+  return interval === "yearly" ? { interval: "year", interval_count: 1 } : { interval: "month", interval_count: INTERVAL_INFO[interval].months };
+}
+
+export function periodMs(interval: string | null | undefined): number {
+  return isPlanInterval(interval) ? INTERVAL_INFO[interval].days * DAY_MS : YEAR_MS;
 }
 
 type Input = {

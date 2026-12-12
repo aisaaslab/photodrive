@@ -6,6 +6,11 @@ import { requestLogger } from "@/lib/server/log";
 import { billingFulfilV2 } from "@/lib/server/billing/flags";
 import { handleStripeEvent } from "@/lib/server/billing/events/dispatch";
 
+const isSubscriptionEvent = (event: Stripe.Event): boolean =>
+  event.type.startsWith("invoice.") ||
+  event.type.startsWith("customer.subscription.") ||
+  (event.type.startsWith("checkout.session.") && (event.data.object as Stripe.Checkout.Session).mode === "subscription");
+
 export async function POST(req: NextRequest) {
   const log = requestLogger(req, "stripe.webhook");
   const body = await req.text();
@@ -43,8 +48,9 @@ export async function POST(req: NextRequest) {
 
   log.info("received", { type: event.type, eventId: event.id, mode: event.livemode ? "live" : "test" });
 
-  // New path (BILLING_FULFIL_V2): event log + dispatcher (lib/server/billing/events).
-  if (billingFulfilV2()) {
+  // New path: event log + dispatcher (lib/server/billing/events). Subscription billing always uses it, whatever BILLING_FULFIL_V2 says:
+  // renewals, cancellations and failed payments need its idempotent, recorded handling, and the old path knows nothing of them.
+  if (billingFulfilV2() || isSubscriptionEvent(event)) {
     const result = await handleStripeEvent(event, log);
     return NextResponse.json(result.body, { status: result.status });
   }

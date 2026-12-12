@@ -131,12 +131,6 @@ describe("PAY-1: returning customer cannot renew", () => {
     expect(sessionsCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("[legacy] still reconciles a paid session that was never recorded (webhook missed)", async () => {
-    sessionsList.mockResolvedValue({
-      data: [sessionFixture("paid", { id: "cs_unrecorded", metadata: { uid: "u1", planId: "monthly", interval: "monthly" } })],
-    });
-    const res = await checkout(request());
-    expect(await res.json()).toEqual({ alreadyPaid: true });
-    expect(sessionsCreate).not.toHaveBeenCalled();
-  });
+  // The old "reconcile an unrecorded paid session before sending the customer to Stripe again" guard guarded a one-time payment against being
+  // charged twice. Checkout now creates a subscription, whose double-charge guard is the existing-subscription check (checkout-v2.emu.test.ts).
 });

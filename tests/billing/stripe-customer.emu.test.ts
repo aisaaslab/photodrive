@@ -91,14 +91,11 @@ describe("checkout with BILLING_FULFIL_V2", () => {
     expect(await stored()).toBeUndefined();
   });
 
-  it("with the flag off nothing changes: no customer calls, customer_email as before", async () => {
+  it("with the flag off a subscription still uses the one customer, so every renewal invoice belongs to the same Stripe customer", async () => {
     vi.stubEnv("BILLING_FULFIL_V2", "");
-    vi.spyOn(getStripe().checkout.sessions, "list").mockResolvedValue({ data: [] } as never);
     await post();
-    expect(fake.calls).toEqual({ create: 0, retrieve: 0, search: 0, update: 0 });
-    expect(sessionParams()).toMatchObject({ customer_email: "u1@example.com" });
-    expect(sessionParams()).not.toHaveProperty("customer");
-    expect(sessionParams().payment_method_types).toEqual(["card"]); // the live shop stays card-only until the flag is on
+    expect(sessionParams()).toHaveProperty("customer");
+    expect(sessionParams()).not.toHaveProperty("customer_email");
   });
 });
 
